@@ -8,3 +8,4 @@ packages/
 libCrane.h
 libCrane/
 *.tbd
+build-host/
