@@ -1,0 +1,10 @@
+.theos/
+packages/
+*.deb
+*.dSYM
+.env
+.env.*
+.DS_Store
+libCrane.h
+libCrane/
+*.tbd
