@@ -1,5 +1,12 @@
 # Status
 
+## DAY RUN snapshot (updated at stop)
+1. T1 ACCEPTED (reject_count 0): `make -f Makefile.host test` -> 745/85/1795/24 checks, 0 failed (4 binaries); mutation checks RED->GREEN.
+2. T2 ACCEPTED (reject_count 0): same command; 3 mutation checks (memchr guard, validate call, zeroing) went RED and restored byte-identical.
+3. T3 BLOCKED (reject_count 2, circuit breaker): both rejections are docs-consistency findings (D-006 evidence claim, fixed; stale lines architecture.md:3, :14, :27-28 still open). Packaging itself verified only in a temp copy.
+4. T4, T5, T6 NOT STARTED: T4 depends on T3 files and on a root-level Ghostlify.plist filter (outside WRITE_SCOPE, needs sign-off).
+5. Nothing tested on-device; arm64e built (temp copy) but NOT tested; ld warns about arm64e ABI (clang 11.1.0).
+
 Phase: Gate 1 (Project Brief + Idea-Killer + toolchain). No commits, no staging, no pushes. No tweak source written.
 
 ## Identity
@@ -11,10 +18,22 @@ Login Timigami0 (via `gh api user`); origin Timigami0/Ghostlify; branch claude/b
 | Theos | bdd2cd1d2fb7b749d43e4bd97df2e36fa2343bdd (shallow clone + submodules); install-theos NOT run (it calls sudo apt); steps done manually after reading it | clone OK | `make`, `make package` |
 | theos/sdks | 0222fd5413cf4b9af096f37b4621afa2688572f7; only iPhoneOS15.6 and 16.5 SDKs copied | dirs present | linking against them |
 | iOS toolchain | L1ghtmann/llvm-project release "latest" x86_64, clang 11.1.0; tarball sha256 a72a7a577e2fbe2838b6b5e9c72034fa7d114af96f0e1d4b016f18730ce4056e | `clang -target arm64-apple-ios15.0 -c` and `arm64e` on an empty C file: both produced Mach-O objects | linking, ObjC/Logos compile, arm64e ABI, signing |
-| ldid (Procursus) | source v2.1.5-procursus8 cloned; NOT BUILT | n/a | everything. BLOCKED: needs libplist-2.0 dev (and libtool to build it); not on approved list |
-| fakeroot, rsync | NOT installed | confirmed missing | BLOCKED: Theos `make package` needs them; need sudo apt, not approved |
-| libSandy | header libSandy.h installed to $THEOS/include (rev 9c77311, 1.1.6-4); dylib NOT built | header present | libsandy.dylib build (needs ldid), runtime behaviour |
-| libCrane tbd | libcrane.tbd + rootless tbd installed from Crane-Resources 3327644 into $THEOS/lib; libCrane.h NOT copied anywhere | files present | linking, runtime |
+| ldid (Procursus) | built from v2.1.5-procursus8 as user `claude` -> $THEOS/bin/ldid (needed `apt install libplist-dev`, approved under C2) | `ldid` prints "Link Identity Editor v2.1.5-procursus8"; used by `make package` signing step | signing on a real device |
+| fakeroot, rsync, libplist-dev, libtool | installed via apt (C2 approved) | `command -v fakeroot rsync` -> /usr/bin/fakeroot, /usr/bin/rsync | n/a |
+| libSandy | header in $THEOS/include (rev 9c77311, 1.1.6-4); real dylib NOT buildable (iOS SDK lacks xpc/xpc.h); local TBD v4 stub libsandy.tbd instead (see architecture.md) | stub links in temp build | real libsandy behaviour, stub symbol completeness |
+| libCrane tbd | libcrane.tbd (+ rootless, converted to TBD v4 YAML because the linker ignored v5 JSON; original kept as libcrane.v5.tbd.bak) from Crane-Resources 3327644; libCrane.h NOT copied anywhere | links in temp build | runtime, stub completeness |
+
+## T3 packaging evidence (orchestrator-run in a TEMP copy /home/claude/work/t3v with throwaway Tweak.xm, src/GLCraneProvider.m and a root Ghostlify.plist filter; none of those throwaways are in the repo)
+Command: `make package FINALPACKAGE=1` as user `claude`. Result: built `packages/com.timigami.ghostlify_0.0.1_iphoneos-arm64.deb`; dylib is a universal Mach-O (arm64 + arm64e). `dpkg-deb -c` files:
+```
+-rwxr-xr-x 0/root 149344 var/jb/Library/MobileSubstrate/DynamicLibraries/Ghostlify.dylib
+-rw-r--r-- 0/root    280 var/jb/Library/MobileSubstrate/DynamicLibraries/Ghostlify.plist
+-rw-r--r-- 0/root    511 var/jb/Library/libSandy/Ghostlify.plist
+```
+`dpkg-deb -f`: Package com.timigami.ghostlify, Version 0.0.1, Architecture iphoneos-arm64, Depends firmware (>= 15.0), ellekit, com.opa334.libsandy (>= 1.1.6).
+BLOCKER (needs human sign-off): Theos requires the filter plist at repo ROOT (`Ghostlify.plist` or `Filter.plist`, tweak.mk:36-43), which is outside WRITE_SCOPE. Not created in the repo; `make package` in the repo itself fails until it exists. Proposed content: Filter -> Bundles -> [com.apple.UIKit].
+arm64e: links, but ld warns "built with an incompatible arm64e ABI compiler" for arm64e objects (clang 11.1.0). Built, NOT tested; not dropped.
+NOT tested: install on device, sandyd extension grant, ElleKit load path, `ellekit` package id.
 
 ## Idea-Killer verdict
 PROCEED with conditions (product-lead, read-only, docs-only evidence; nothing verified on network/device).
