@@ -1,11 +1,11 @@
 # Phase 2 UI spec (T7)
 
 Status: Phase 2 SPEC ONLY. Nothing implemented. UI-only: tx hashes: none, UI only.
-Document state: written, awaiting Checker. No code, no Phase 1 change, no T4 expansion. Every API, path and entitlement below is UNVERIFIED unless a repo or Theos file is cited.
+Document state: T7 ACCEPTED (Checker, read-only). No code, no Phase 1 change, no T4 expansion. Every API, path and entitlement below is UNVERIFIED unless a repo or Theos file is cited.
 
 ## 1. Scope and constraints
 - C3 (docs/status.md) still restricts Phase 1 to chosen Crane containers: no per-app target lists, no jailbreak-detection hiding. Nothing here relaxes that.
-- This UI would be the missing WRITER for `ghostlify.machine` and `ghostlify.osVersion` (D-009; smoke-test.md Section C blocker, option 2), among other settings.
+- This UI would be the missing WRITER for `ghostlify.machine` and `ghostlify.osVersion` (D-009). Update: in Phase 1 the CLI `ghostlifyctl` (D-012) is the writer, via a Ghostlify-owned plist; this UI would replace or wrap it in Phase 2.
 - Every value from the UI must pass the same fail-closed validators before being written: `gl_profile_make` / `gl_profile_validate` in `src/GLProfile.c` (consistent tuple of machine, board id, OS version; OS major range GL_SPOOF_OS_MIN 15 to GL_SPOOF_OS_MAX 18, per `src/GLProfile.h`). Invalid input => nothing is written (fail closed). The reader side stays fail-closed too (missing or non-string key => passthrough).
 - Settings storage is an OPEN design question. Crane's own container-settings storage is not documented here and no Crane storage path is invented. Whether Crane persists unknown container keys is UNVERIFIED (D-009).
 - A UI value that has no hook in Phase 1 does nothing until a separate, Overlord-approved backlog promotion adds a hook and tests. The UI spec itself promises no behaviour.
@@ -74,7 +74,7 @@ Theos checks done (read-only): `/home/claude/theos/vendor/include/libprefs/prefs
 | Cons | Settings runs sandboxed/limited; rich grid and tab bar hard to build; app picker awkward (would need AltList or custom list; AltList not in Theos tree) | Needs entitlements, signing with ldid (installed per docs/status.md, entitlement set UNVERIFIED); libSandy/XPC considerations for any Crane access (the current libSandy profile grants only the helper mach lookup, AllowedProcesses `["*"]`, D-006); larger attack surface |
 | Reading Crane data (container list) | Not verified from Settings process | Not verified; may need libSandy plus libCrane (C1 header is local-only) |
 | Fit with the screens above | Home/Config as lists; Device Model card as list with selector | All screens as designed |
-| Proposed (not locked) | Start with PreferenceLoader for the minimal writer (machine, osVersion, Master Enable) to unblock smoke-test Section C; companion app only if the grid UI is wanted | Overlord decision |
+| Proposed (not locked) | Start with PreferenceLoader for the minimal writer (machine, osVersion, Master Enable) (Phase 1 already has the `ghostlifyctl` CLI writer, D-012); companion app only if the grid UI is wanted | Overlord decision |
 
 ## Excluded (not in backlog)
 Out of scope: DRM/anti-fraud/app-specific bypass or detection circumvention; CLAUDE.md C3 and the Project Brief out-of-scope list (docs/requirements.md "Out of scope"). These will NOT be built and have no backlog entry.
@@ -87,7 +87,7 @@ Out of scope: DRM/anti-fraud/app-specific bypass or detection circumvention; CLA
 
 ## 5. Open questions for the Overlord
 1. Delivery: PreferenceLoader first, companion app, or both? (Section 3)
-2. Settings storage: where do `ghostlify.machine` / `ghostlify.osVersion` live (inside Crane container settings per D-009, or a separate Ghostlify plist keyed by container id)? Requires an on-device check of Crane key persistence.
+2. Settings storage (Phase 1 answer: a separate Ghostlify plist, D-012; Crane key persistence still UNVERIFIED): where do `ghostlify.machine` / `ghostlify.osVersion` live (inside Crane container settings per D-009, or a separate Ghostlify plist keyed by container id)? Requires an on-device check of Crane key persistence.
 3. App Picker: approve "pick app -> pick its Crane container" as the C3-compatible model? Show system apps as disabled?
 4. Which modules in 2.5 may be promoted to the backlog, and in what order? The Network, Advanced privacy controls and Duplicate Contents items need explicit review first.
 5. RAM / CPU / Storage chips: omit, or keep as read-only values from a verified table?

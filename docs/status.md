@@ -1,12 +1,12 @@
-DAY RUN 1/5: T1 ACCEPTED, T2 ACCEPTED (64fe9c9); T3 ACCEPTED after 2 rejects plus one Overlord-approved final fix (d68aed8); T4 ACCEPTED (ebcd277); T5 ACCEPTED (0742383); T6 ACCEPTED (0e82122); T7 ACCEPTED (docs-only).
-DAY RUN 2/5: T7 docs/ui-spec.md (Phase 2 spec, nothing implemented) ACCEPTED, 0 rejects. Run stopped after T7; pushes 3 of 4 after the batched push (commit hash of the final commit in `git log`).
-DAY RUN 3/5: Host tests (`make -f Makefile.host clean && make -f Makefile.host test`, orchestrator re-run after T4): test_profile 745, test_provider 85, test_consistency 1795, test_failclosed 24, test_process 22, test_router 2348 checks, 0 failed.
-DAY RUN 4/5: Device build passes in a copy (`make package FINALPACKAGE=1`, -Werror, arm64 + arm64e); the in-repo build was NOT run. NOTHING tested on-device (Dopamine install, XPC, hooks).
-DAY RUN 5/5: Biggest open items: no on-device test; Section C blocker (no Phase 1 writer for `ghostlify.machine` / `ghostlify.osVersion`, Crane persistence UNVERIFIED); arm64e ABI warning (clang 11.1.0); package IDs `com.opa334.crane`, `com.opa334.libsandy`, `ellekit` UNVERIFIED.
+PHASE 1 CLOSEOUT 1/5: T1-T7 ACCEPTED (baseline 1267914, pushed); T8 (ghostlifyctl + plist store, D-012) ACCEPTED and T9 (MGCopyAnswer second arg, D-011) ACCEPTED, 0 rejects each; T10 (docs) ACCEPTED (reject_count 1: C9 wording, fixed, fresh re-check ACCEPTED); draft PR pending (opened only after the final push).
+PHASE 1 CLOSEOUT 2/5: Host tests (`make -f Makefile.host clean && make -f Makefile.host test`, orchestrator-run): test_profile 745, test_provider 85, test_consistency 1795, test_failclosed 24, test_process 22, test_router 2348, test_store 936 (new), all 0 failed. Host tests cover only the pure-C core; Tweak.xm, ghostlifyctl and the ObjC store are compile-only.
+PHASE 1 CLOSEOUT 3/5: Pushes: 3 of 4 used before this phase; T8-T10 go in ONE commit and ONE push (the 4th and last), commit hash: see git log / PR (not known at time of writing). Draft PR: pending, to be opened after the push; never merged by agents.
+PHASE 1 CLOSEOUT 4/5: Device build (orchestrator-run, rsync copy /home/claude/work/t8v, `make package FINALPACKAGE=1`, -Werror, arm64 + arm64e) OK for tweak and ghostlifyctl; in-repo build NOT run. NOTHING tested on-device (install, XPC, hooks, ghostlifyctl, plist read in a sandbox).
+PHASE 1 CLOSEOUT 5/5: Biggest open items: no on-device test; sandboxed read of the Ghostlify plist via libSandy file extension on a /var/jb path UNVERIFIED; Crane key persistence UNVERIFIED (probe NOT run); package IDs `com.opa334.crane`, `com.opa334.libsandy`, `ellekit` UNVERIFIED; arm64e ABI warning (clang 11.1.0); kernel/build string gap ACCEPTED for Phase 1 (D-013, backfill in docs/plan.md Phase 1.5).
 
 # Status
 
-Phase: DAY RUN, Phase 1 code (host-testable C core, router, process gate, `Tweak.xm`, `src/GLCraneProvider.{h,m}`) is written and compiles on the device toolchain; host tests are green; on-device behaviour is NOT tested. Phase 2 UI (T7 spec) is pending.
+Phase: PHASE 1 CLOSEOUT. Phase 1 code (host-testable C core, router, process gate, `Tweak.xm`, `src/GLCraneProvider.{h,m}`, plist store `src/GLStore*.{h,c,m}`, `tools/ghostlifyctl`) is written and compiles on the device toolchain in a copy; host tests are green; on-device behaviour is NOT tested. Phase 2 UI (T7 spec, docs/ui-spec.md) is pending.
 
 ## Tasks and reject log
 | Task | State | Commit | reject_count | Verdict |
@@ -16,10 +16,14 @@ Phase: DAY RUN, Phase 1 code (host-testable C core, router, process gate, `Tweak
 | T3 packaging | ACCEPTED | 4070ded (first attempt, blocked), 1fd6ef4 (retry), d68aed8 (T3-final) | 2, then one Overlord-approved final fix | First two attempts REJECTED (reject_count 2, task was BLOCKED); Overlord approved ONE final targeted fix (six edits plus Decision 4); fresh Checker ACCEPTED d68aed8 |
 | T4 hooks + routing | ACCEPTED | ebcd277 | 0 | Checker ACCEPTED (non-blocking findings N1-N3, N6 below) |
 | T5 on-device smoke-test checklist | ACCEPTED | 0742383 | 0 | Checker ACCEPTED; 79 rows, all Result cells blank |
-| T6 docs reconcile | written, awaiting Checker | not committed at time of writing | 0 | pending |
+| T6 docs reconcile | ACCEPTED (orchestrator baseline: T1-T7 ACCEPTED at 1267914) | 0e82122 (as recorded in the previous status snapshot; hash not re-verified in this run) | 0 | ACCEPTED |
 | T7 Phase 2 UI spec | ACCEPTED (Checker, read-only); docs-only: `git diff --name-only` showed only docs/ files | docs/ui-spec.md; excluded-term grep: hits only under '## Excluded (not in backlog)' (plus benign 'vendor' = Theos dir) | 0 | ACCEPTED |
+| T8 ghostlifyctl + Ghostlify plist store (D-012) | ACCEPTED (fresh read-only Checker); NOT tested on device | in the single T8-T10 commit: see git log / PR (no hash at time of writing) | 0 | ACCEPTED with non-blocking findings N1-N10 (see "T8 Checker open items") |
+| T9 MGCopyAnswer second pointer-sized argument (D-011) | ACCEPTED (fresh read-only Checker); NOT host-testable (Tweak.xm compile-only); runtime NOT tested on iOS 16 | same single commit: see git log / PR | 0 | ACCEPTED |
+| T10 docs reconcile for T8/T9 | ACCEPTED on fresh re-check after one reject (smoke-test C9 `result=absent` wording contradicted GLStoreFile.m:161; H3 line cites refreshed) | same single commit: see git log / PR | 1 | ACCEPTED |
+| Draft PR | pending (after the final push) | n/a | n/a | not opened at time of writing |
 
-Pushes: 2 of 4 used. origin has commits up to 4070ded only. Commits 1fd6ef4, d68aed8, ebcd277, 0742383 (and T6) are LOCAL until the T7 batch push (1 push planned, 1 reserve).
+Pushes (historical, from the previous phase): 3 of 4 were used before this phase (origin had up to 1267914 at the start of this phase). This phase batches T8-T10 into ONE commit and ONE push, the 4th and last of the budget; no push is left afterwards. A DRAFT PR to main follows; agents never merge it.
 
 ## Identity
 Login Timigami0 (via `gh api user`); origin Timigami0/Ghostlify; branch claude/brave-ride-svw146. `gh auth status` still reports GH_TOKEN invalid (token is proxy-injected; API calls work). README.md and LICENSE untouched.
@@ -79,13 +83,64 @@ Package inspection (worker-run by the T4 Worker; NOT re-run by the orchestrator)
 NOT tested (T4): everything on-device (Dopamine install, libSandy grant, Crane XPC, hook behaviour, ElleKit/CydiaSubstrate loading, launch cost of the 500 ms wait); arm64e runtime; in-repo `make package`; sysctl MIB / raw-syscall / screen-bounds leaks (see architecture.md Known leaks); libsandy.tbd symbol completeness; model-table values in `src/GLProfile.c`.
 
 T4 Checker non-blocking open items (carried, none fixed):
-- N1: `MGCopyAnswer` is declared with one argument; check for a second `CFDictionaryRef` options argument on device. Forwarding both is zero-risk but not yet changed.
+- N1: RESOLVED in code by T9 / D-011 (second pointer-sized `options` argument forwarded, Tweak.xm:87-101). Whether the real symbol reads it is UNVERIFIED on iOS 16.7; runtime behaviour NOT tested. (Earlier text: "declared with one argument"; historical.)
 - N2: a late `libSandy_applyProfile` after the 500 ms timeout may still grant the narrow mach extension while the process stays passthrough.
 - N3: `sysctlbyname` with a too-small buffer returns ENOMEM without a partial copy (deliberate deviation from real sysctl).
 - N6: only `-[UIDevice systemVersion]` is hooked (model and name are not).
 
 ## T5 evidence
-`docs/smoke-test.md`: 79 rows, all Result cells blank, status NOT RUN. Blocker C1: Phase 1 has no writer for the Crane container keys `ghostlify.machine` / `ghostlify.osVersion`, and Crane persistence of unknown keys is UNVERIFIED; the Overlord must choose a writer before behaviour tests (sections D-F) can run.
+`docs/smoke-test.md`: 79 rows at T5, all Result cells blank, status NOT RUN. HISTORICAL blocker C1 (T5 time): Phase 1 had no writer for the Crane container keys `ghostlify.machine` / `ghostlify.osVersion`. Superseded by D-012 (Overlord Decision 1): `ghostlifyctl` plus the Ghostlify-owned plist is the Phase 1 writer; section C of smoke-test.md now lists its blank rows. Crane persistence of unknown keys stays UNVERIFIED (`ghostlifyctl probe --write-test` NOT run). The row count changed after T10; see smoke-test.md for the current table (all Result cells still blank).
+
+## T8 evidence (ghostlifyctl + Ghostlify plist store, D-012)
+Host tests (orchestrator-run): `make -f Makefile.host clean && make -f Makefile.host test`
+| Binary | Checks | Failed |
+|---|---|---|
+| test_profile | 745 | 0 |
+| test_provider | 85 | 0 |
+| test_consistency | 1795 | 0 |
+| test_failclosed | 24 | 0 |
+| test_process | 22 | 0 |
+| test_router | 2348 | 0 |
+| test_store (new, covers `src/GLStore.c` id validator and key builder only) | 936 | 0 |
+
+Mutation checks on `src/GLStore.c` (worker-run; key line reverted, RED, restored, GREEN):
+- (a) allow `|` in ids -> test_store RED, 6 failed (tests/test_store.c lines 31, 34, 79, 81, 87, 112).
+- (b) id length bound +1 -> RED, 3 failed (lines 42, 66, 68).
+- (c) remove memset-on-failure -> RED, 401 failed (lines 87, 95, 97, 105).
+- `src/GLStore.c` sha256 90281635306884dd583384ca9091444fb2354c390c4103b46faa13b80a29a3e4 identical before and after the three mutations; all GREEN after restore.
+
+Device build and package (orchestrator-run as user `claude`, in the rsync copy /home/claude/work/t8v; NOT in the repo): `make package FINALPACKAGE=1` OK with -Werror for arm64 and arm64e, for the tweak and for ghostlifyctl. `dpkg-deb -f ... Depends` -> `firmware (>= 15.0)`. `dpkg-deb -c`:
+```
+var/jb/Library/MobileSubstrate/DynamicLibraries/Ghostlify.dylib  (204064 bytes)
+var/jb/Library/MobileSubstrate/DynamicLibraries/Ghostlify.plist  (302)
+var/jb/Library/libSandy/Ghostlify.plist                           (758)
+var/jb/usr/bin/ghostlifyctl                                       (169552)
+```
+all owner 0/root. `lipo -info` -> arm64 arm64e for both `Ghostlify.dylib` and `ghostlifyctl`. The arm64e linker ABI warning persists (clang 11.1.0). Latest .deb in the copy: `/home/claude/work/t8v/packages/com.timigami.ghostlify_0.0.1_iphoneos-arm64.deb` (24418 bytes). rsync copies are not in git and vanish with the container. The repo contains no libCrane.h, .tbd, .deb, .theos or packages (orchestrator-run `git status -uall` grep).
+
+Checker: fresh read-only Checker ACCEPTED, reject_count 0.
+
+NOT tested (T8): every ghostlifyctl command on a device (`probe`, `probe --app`, `probe --app --write-test`, `set`, `get`, `list`, `clear`, `--active`); the ObjC store reader and writer (`src/GLStoreFile.m`); the libSandy file extension on the `/var/jb/...` path; Crane key persistence; the provider's plist fallback; the Preferences directory existing and its owner/mode; entitlements or run-as user for the CLI (built CLI has none). Host tests do NOT cover `GLStoreFile.m`, `main.m` or the provider.
+
+## T8 Checker open items (non-blocking, none fixed; carried as OPEN)
+- N1: docs/decisions.md D-006 text "grants nothing else (no file...)" is superseded by D-012 (annotated there, not deleted).
+- N2: smoke-test B7 expected one mach extension; the profile now has TWO (mach plus file read of `/var/jb/var/mobile/Library/Preferences/com.timigami.ghostlify.plist`). B7 updated in this change; on-device NOT tested.
+- N3: `GLStoreFile.m` `open()` lacks `O_NONBLOCK`; a FIFO planted at the plist path would block the bounded background thread (needs write access to mobile Preferences). Candidate small task (Phase 1.5).
+- N4: read-modify-write in `GLStoreWrite` is unlocked; two concurrent CLI runs can lose an update (debug tool).
+- N5: `ghostlifyctl` `map_store_result` prints `errno=0` for UNREADABLE from `get`/`list`; SIGINT during `--write-test` skips the restore. Candidate small task (Phase 1.5).
+- N6: `libSandy_applyProfile` returns Success if at least one token is issued, so with the file token alone Success no longer proves the mach extension was granted.
+- N7: Crane container ids outside `[A-Za-z0-9._-]{1,128}` are silently not spoofed (provider maps BAD_ARG to NONE); the real id format is UNKNOWN.
+- N8: the plist file name equals the cfprefsd domain `com.timigami.ghostlify`; a Phase 2 NSUserDefaults or PreferenceLoader use would rewrite the file.
+- N9: the reader has no owner check on the plist.
+- N10: probe `PERSISTED` is what the Crane daemon returns on read-back, not proof of on-disk persistence; re-read after a respring.
+
+## T9 evidence (MGCopyAnswer second pointer-sized argument, D-011)
+Not host-testable: `Tweak.xm` is compile-only on the host. Worker-run evidence:
+- Logos output contains `static CFTypeRef hook_MGCopyAnswer(CFStringRef key, void *options)` and `return orig_MGCopyAnswer(key, options)` (source: Tweak.xm:89-100).
+- arm64 disassembly (llvm-objdump): x1 is saved at entry and restored before the `blr` to the original. The arm64e slice was NOT disassembled.
+- The reverted HEAD version (examined as a copy only) differed as expected.
+Checker: fresh read-only Checker ACCEPTED, reject_count 0.
+NOT tested (T9): whether the real `MGCopyAnswer` on iOS 16.7 reads a second argument; hook behaviour at runtime; arm64e; internal-caller bypass (`MGCopyAnswer_internal`). No host mutation check exists for this row because it is not host-testable.
 
 ## Idea-Killer verdict
 PROCEED with conditions (product-lead, read-only, docs-only evidence; nothing verified on network/device).

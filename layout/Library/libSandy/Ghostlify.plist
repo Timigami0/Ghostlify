@@ -16,6 +16,14 @@
 			<key>mach_name</key>
 			<string>com.opa334.cranehelperd.xpc</string>
 		</dict>
+		<dict>
+			<key>type</key>
+			<string>file</string>
+			<key>extension_class</key>
+			<string>com.apple.app-sandbox.read</string>
+			<key>path</key>
+			<string>/var/jb/var/mobile/Library/Preferences/com.timigami.ghostlify.plist</string>
+		</dict>
 	</array>
 </dict>
 </plist>

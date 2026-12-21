@@ -84,8 +84,11 @@ static int hook_sysctlbyname(const char *name, void *oldp, size_t *oldlenp, void
     return orig_sysctlbyname(name, oldp, oldlenp, newp, newlen);
 }
 
-static CFTypeRef (*orig_MGCopyAnswer)(CFStringRef);
-static CFTypeRef hook_MGCopyAnswer(CFStringRef key) {
+/* Second argument is UNVERIFIED on iOS 16.7 (runtime behaviour NOT tested); it is pointer-sized so x1
+ * is preserved on arm64/arm64e whether or not the real callee reads it. Routed keys ignore it. */
+typedef CFTypeRef (*MGCopyAnswerFn)(CFStringRef key, void *options);
+static MGCopyAnswerFn orig_MGCopyAnswer;
+static CFTypeRef hook_MGCopyAnswer(CFStringRef key, void *options) {
     if (key && CFGetTypeID(key) == CFStringGetTypeID()) {
         char k[32], v[64];
         if (CFStringGetCString(key, k, sizeof k, kCFStringEncodingUTF8) &&
@@ -94,7 +97,7 @@ static CFTypeRef hook_MGCopyAnswer(CFStringRef key) {
             if (s) return s;
         }
     }
-    return orig_MGCopyAnswer(key);
+    return orig_MGCopyAnswer(key, options);
 }
 
 static void install_c_hooks(void) {
