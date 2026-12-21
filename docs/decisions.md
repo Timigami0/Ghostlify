@@ -4,9 +4,10 @@
 |---|---|---|
 | D-001 | Scope per approved Project Brief (docs/requirements.md): full Crane only, day-one libCrane + libSandy, 5 spoof APIs. | ACCEPTED (Overlord) |
 | D-002 | Third-party license verdicts below. | ACCEPTED pending Overlord sign-off on D-003 |
-| D-003 | Do NOT vendor `libCrane.h` into git: Crane-Resources has no LICENSE file. Needs human sign-off or an alternative (local-only $THEOS install, own header from documented behavior needs separate review). | OPEN, needs Overlord |
+| D-003 | Do NOT vendor `libCrane.h` into git: Crane-Resources has no LICENSE file. Needs human sign-off or an alternative (local-only $THEOS install, own header from documented behavior needs separate review). | C1 approved by Overlord: libCrane.h copied into $THEOS/include only, never tracked in git (sign-off for vendoring still NOT given) |
 | D-004 | Theos installed under /home/claude (non-root), outside repo. | DONE |
 | D-005 | Idea-Killer verdict (product-lead): see docs/status.md | see status |
+| D-007 | Overlord approved extending WRITE_SCOPE to the repo-root `Ghostlify.plist` (MobileSubstrate filter required by Theos, makefiles/instance/tweak.mk:36-43; see D-006 open items). Content: Filter -> Bundles -> [`com.apple.UIKit`]. Consequence for T4: because UIKit loads into every UIKit process, the T4 init MUST detect SpringBoard, app extensions and non-app daemons and skip XPC/libSandy/hook installation for them (pass-through, fail-closed). NOT tested: the skip logic does not exist yet (T4), and the filter's load behavior on Dopamine/ElleKit is unverified on-device. | ACCEPTED (Overlord) |
 
 ## License audit (read-only; not legal advice)
 | Component | Source rev | License evidence | Verdict |
@@ -42,4 +43,4 @@ Open items (UNVERIFIED, no source available offline):
 - Dopamine package id for ElleKit is `ellekit`: from memory, not verified; check against a device `dpkg -l` during the smoke test.
 - Crane package id (believed `com.opa334.crane`) NOT confirmed, so it is left out of `Depends`; runtime dependency on full Crane is documented instead. Open question for the Overlord.
 - Package id `com.timigami.ghostlify` was not checked against any public repo index (no network index consulted).
-- Theos requires the MobileSubstrate filter plist at the project root (`Ghostlify.plist` or `Filter.plist`, makefiles/instance/tweak.mk:36-43), so a `layout/` copy is not enough for `make package`. A root-level `Ghostlify.plist` is outside the current WRITE_SCOPE and was NOT created; needs Overlord sign-off.
+- Theos requires the MobileSubstrate filter plist at the project root (`Ghostlify.plist` or `Filter.plist`, makefiles/instance/tweak.mk:36-43), so a `layout/` copy is not enough for `make package`. A root-level `Ghostlify.plist` was outside the original WRITE_SCOPE; RESOLVED by D-007 (Overlord approval), file created at repo root.

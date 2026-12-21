@@ -1,6 +1,6 @@
 # Architecture
 
-Status: design stub. No tweak code, Makefile, control or Tweak.xm exists yet.
+Status: partial. The host-testable C core (`src/GLProfile.*`, `src/GLProvider.*`), `Makefile`, `control`, the libSandy profile (`layout/Library/libSandy/Ghostlify.plist`) and the root filter plist `Ghostlify.plist` (D-007) exist. `Tweak.xm` and `src/GLCraneProvider.m` do NOT exist yet; they are T4 work.
 
 ## Intended layout
 - Objective-C + Theos/Logos tweak, rootless `/var/jb`, ElleKit, PreferenceLoader settings.
@@ -11,7 +11,7 @@ Status: design stub. No tweak code, Makefile, control or Tweak.xm exists yet.
 - Multi-lane build layout and host tests: INSPIRATION from jjolano/shadow (BSD-3-Clause), no code copied.
 
 ## Toolchain (installed as user `claude`, outside repo; see docs/status.md for versions)
-Theos + L1ghtmann iOS toolchain (clang 11.1.0) + theos/sdks (iPhoneOS15.6, 16.5). ldid, fakeroot, rsync NOT installed.
+Theos + L1ghtmann iOS toolchain (clang 11.1.0) + theos/sdks (iPhoneOS15.6, 16.5). ldid (built from source) plus fakeroot and rsync (apt) are installed (C2 approved); versions and checks are in docs/status.md. Not tested: signing on a real device.
 
 ## Test tracking: host vs on-device
 | Area | Host-tested | On-device NOT tested |
@@ -21,16 +21,20 @@ Theos + L1ghtmann iOS toolchain (clang 11.1.0) + theos/sdks (iPhoneOS15.6, 16.5)
 | libSandy profile applies to target app | nothing | all |
 | Crane XPC timing at app launch | nothing | all |
 | arm64 vs arm64e | compile-only smoke of empty C file (both archs) | link, sign, run |
+| In-repo `make package` | only in a temp copy with throwaway files (docs/status.md T3 evidence) | The repo build needs `Tweak.xm` and `src/GLCraneProvider.m` (T4) to exist; until then in-repo `make package` is expected to fail. Install and run on device NOT tested |
 
 ## Pending confirmation
 - Crane-Resources license / header sign-off (D-003)
-- libSandy rootless lookup path verified in code
-- Installing ldid, fakeroot, rsync (see status)
+- DONE: libSandy rootless lookup path verified in code (read-only; see D-006). NOT verified on-device.
+- DONE: ldid, fakeroot, rsync installed (see docs/status.md Toolchain table).
+- UNVERIFIED until device testing: libsandy.tbd symbol completeness; `ellekit` and Crane package ids (D-006 open items).
 
 ## Packaging and local toolchain stubs (T3)
 - Makefile: `THEOS_PACKAGE_SCHEME = rootless`, `ARCHS = arm64 arm64e`, `TARGET = iphone:clang:latest:15.0`, tweak `Ghostlify`, libraries `crane sandy`, flags `-fobjc-arc -Isrc -Wall -Werror`. `src/GLProviderFake.c` is host-test only and is not in the tweak sources.
 - Staged layout under `/var/jb`: `Library/MobileSubstrate/DynamicLibraries/Ghostlify.{dylib,plist}` and `Library/libSandy/Ghostlify.plist` (profile: mach lookup of `com.opa334.cranehelperd.xpc`, see D-006).
 - Local-only link stubs (NOT in git, must be re-created on every other machine): libSandy ships no .tbd and its dylib could not be built here (iOS SDK lacks xpc/xpc.h). The linker used here ignores TBD v5 JSON, so stubs must be TBD v4 YAML. Place copies at `$THEOS/lib/libsandy.tbd` and `$THEOS/lib/iphone/rootless/libsandy.tbd`. The Crane stub at `$THEOS/lib/iphone/rootless/libcrane.tbd` was converted from v5 to v4 for the same reason (original kept as `libcrane.v5.tbd.bak` beside it). `libCrane.h` stays local-only under `$THEOS/include` (D-003).
+- Rootless targeting of both stubs: the libsandy.tbd below uses install-name `@rpath/libsandy.dylib`, and the libcrane.tbd is placed under `$THEOS/lib/iphone/rootless/`. The Theos rootless scheme sets rpath `/var/jb/usr/lib` (D-006, last table row), so the runtime location is resolved via rpath, not hard-coded. Not verified: the install-name inside libcrane.tbd was not re-checked here, and neither dylib was loaded on a device.
+- libsandy.tbd symbol completeness is UNVERIFIED until device testing: the export list below (`_libSandy_applyProfile`, `_libSandy_works`) is hand-written, because the real dylib could not be built here.
 
 libsandy.tbd (our own file):
 

@@ -14,7 +14,7 @@ Ghostlify: personal-use iOS jailbreak tweak simulating per-container device mode
 ## Functional requirements
 - FR-1 Per-container device-model + iOS-version spoof profiles, read from full Crane (com.opa334.crane on Havoc, NOT Crane Lite).
 - FR-2 Crane access via libCrane (`_LIBRARIES += crane`, `libCrane.h`), behind a provider interface so host unit tests run without a device.
-- FR-3 libSandy profile plist under `layout/Library/libSandy/` granting `com.apple.app-sandbox.mach` lookup for `com.opa334.cranehelperd.xpc` (rootless lookup path /var/jb/Library/libSandy/ confirmed in libSandy README; code check still pending).
+- FR-3 libSandy profile plist under `layout/Library/libSandy/` granting `com.apple.app-sandbox.mach` lookup for `com.opa334.cranehelperd.xpc` (rootless lookup path /var/jb/Library/libSandy/ confirmed in libSandy README; code check done: see D-006).
 - FR-4 Spoof APIs: MGCopyAnswer, uname, sysctlbyname, UIDevice, NSProcessInfo.
 - FR-5 Profile tuples must be internally consistent: hardware model, machine string and OS version never contradict across all 5 APIs.
 - FR-6 Fail closed to passthrough (no spoofing) when Crane, libSandy or the profile is missing/invalid.
@@ -26,4 +26,4 @@ No Crane Lite; no DRM / anti-fraud evasion or app-specific bypass targeting; no 
 - Verify rootless libSandy lookup path in libSandy source (README only so far).
 - Crane-Resources license gap: Overlord sign-off needed before libCrane.h enters git.
 - arm64 vs arm64e behaviour differences on-device.
-- Exact process allow-list (`AllowedProcesses`) for the libSandy profile: design pending.
+- Exact process allow-list (`AllowedProcesses`) for the libSandy profile: decided: `["*"]` (C3, no per-app lists), see D-006; the grant is only the Crane helper mach lookup.

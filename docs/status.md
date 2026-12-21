@@ -3,11 +3,11 @@
 ## DAY RUN snapshot (updated at stop)
 1. T1 ACCEPTED (reject_count 0): `make -f Makefile.host test` -> 745/85/1795/24 checks, 0 failed (4 binaries); mutation checks RED->GREEN.
 2. T2 ACCEPTED (reject_count 0): same command; 3 mutation checks (memchr guard, validate call, zeroing) went RED and restored byte-identical.
-3. T3 BLOCKED (reject_count 2, circuit breaker): both rejections are docs-consistency findings (D-006 evidence claim, fixed; stale lines architecture.md:3, :14, :27-28 still open). Packaging itself verified only in a temp copy.
-4. T4, T5, T6 NOT STARTED: T4 depends on T3 files and on a root-level Ghostlify.plist filter (outside WRITE_SCOPE, needs sign-off).
+3. T3 BLOCKED (retry rejected by fresh Checker; 4 docs contradictions open: status.md:24 libCrane.h line, architecture.md:19 host-tested row, requirements.md:26, plan.md:14 + plan.md:7 GLProfileTable.c; plus control Depends vs Decision 4). Root Ghostlify.plist created (D-007). Awaiting Overlord.
+4. T4, T5, T6 NOT STARTED: T4 depends on T3 and must skip SpringBoard, extensions and non-app daemons at init (D-007).
 5. Nothing tested on-device; arm64e built (temp copy) but NOT tested; ld warns about arm64e ABI (clang 11.1.0).
 
-Phase: Gate 1 (Project Brief + Idea-Killer + toolchain). No commits, no staging, no pushes. No tweak source written.
+Phase: DAY RUN. Commits on claude/brave-ride-svw146 (see git log); host-testable C core exists; Tweak.xm / src/GLCraneProvider.m (T4) not yet written.
 
 ## Identity
 Login Timigami0 (via `gh api user`); origin Timigami0/Ghostlify; branch claude/brave-ride-svw146. `gh auth status` still reports GH_TOKEN invalid (token is proxy-injected; API calls work). README.md and LICENSE untouched.
@@ -31,7 +31,7 @@ Command: `make package FINALPACKAGE=1` as user `claude`. Result: built `packages
 -rw-r--r-- 0/root    511 var/jb/Library/libSandy/Ghostlify.plist
 ```
 `dpkg-deb -f`: Package com.timigami.ghostlify, Version 0.0.1, Architecture iphoneos-arm64, Depends firmware (>= 15.0), ellekit, com.opa334.libsandy (>= 1.1.6).
-BLOCKER (needs human sign-off): Theos requires the filter plist at repo ROOT (`Ghostlify.plist` or `Filter.plist`, tweak.mk:36-43), which is outside WRITE_SCOPE. Not created in the repo; `make package` in the repo itself fails until it exists. Proposed content: Filter -> Bundles -> [com.apple.UIKit].
+RESOLVED by D-007 (root Ghostlify.plist approved and created). Original blocker: Theos requires the filter plist at repo ROOT (`Ghostlify.plist` or `Filter.plist`, tweak.mk:36-43), which is outside WRITE_SCOPE. At that time not created; the in-repo `make package` also needs T4 files. Proposed content: Filter -> Bundles -> [com.apple.UIKit].
 arm64e: links, but ld warns "built with an incompatible arm64e ABI compiler" for arm64e objects (clang 11.1.0). Built, NOT tested; not dropped.
 NOT tested: install on device, sandyd extension grant, ElleKit load path, `ellekit` package id.
 
