@@ -20,7 +20,7 @@ Table columns: ID | Step | Expected | Command/evidence to paste | Result | Notes
 | ID | Step | Expected | Command/evidence to paste | Result | Notes |
 |---|---|---|---|---|---|
 | A1 | In Sileo, open the Crane package page (from Havoc) and read its package identifier | `com.opa334.crane` (expected, UNVERIFIED) | Screenshot of the package detail, plus `dpkg -l \| grep -i crane` |  | Record the actual ID, version and source repo. Full Crane, not Crane Lite (CLAUDE.md). |
-| A2 | In Sileo, open the libSandy package page and read its package identifier | `com.opa334.libsandy` (expected, UNVERIFIED) | Screenshot, plus `dpkg -l \| grep -i sandy` |  | D-006 records libSandy source rev 9c77311... as control Version 1.1.6-4; compare to installed version. |
+| A2 | In Sileo, open the libSandy package page and read its package identifier | `com.opa334.libsandy` (expected, UNVERIFIED) | Screenshot, plus `dpkg -l \| grep -i sandy` |  | The D-002 license audit records libSandy source rev 9c77311... as control Version 1.1.6-4; compare to installed version. |
 | A3 | In Sileo or via dpkg, find the ElleKit package identifier | `ellekit` (expected, UNVERIFIED) | `dpkg -l \| grep -i ellekit` |  | Whether ElleKit is the injection provider on this Dopamine install is also unverified (see F4). |
 | A4 | Record installed versions of all three | n/a (record only) | `dpkg -l` lines for the three packages |  | No expected value exists; nothing is pinned in `control`. |
 | A5 | Record whether the Overlord adds Depends entries | n/a (decision) | Overlord note |  | Do not edit `control` from this checklist. |
