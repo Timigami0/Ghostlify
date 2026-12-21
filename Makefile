@@ -6,7 +6,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = Ghostlify
 
-Ghostlify_FILES = Tweak.xm src/GLProfile.c src/GLProvider.c src/GLCraneProvider.m
+Ghostlify_FILES = Tweak.xm src/GLProfile.c src/GLProvider.c src/GLRouter.c src/GLProcess.c src/GLCraneProvider.m
 Ghostlify_LIBRARIES = crane sandy
 Ghostlify_CFLAGS = -fobjc-arc -Isrc -Wall -Werror
 

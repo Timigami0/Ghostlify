@@ -45,3 +45,15 @@ Open items (UNVERIFIED, no source available offline):
 - Crane package id (believed `com.opa334.crane`) NOT confirmed, so it is left out of `Depends`; runtime dependency on full Crane is documented instead. Open question for the Overlord.
 - Package id `com.timigami.ghostlify` was not checked against any public repo index (no network index consulted).
 - Theos requires the MobileSubstrate filter plist at the project root (`Ghostlify.plist` or `Filter.plist`, makefiles/instance/tweak.mk:36-43), so a `layout/` copy is not enough for `make package`. A root-level `Ghostlify.plist` was outside the original WRITE_SCOPE; RESOLVED by D-007 (Overlord approval), file created at repo root.
+
+## D-009 Crane container settings carry Ghostlify's own keys (T4) - ASSUMPTION
+`src/GLCraneProvider.m` reads `ghostlify.machine` and `ghostlify.osVersion` (both must be NSString) from the dictionary returned by `-[CraneManager containerSettingsForContainerWithIdentifier:ofApplicationWithIdentifier:]`. Missing or non-string keys mean "container not configured" => GL_PROVIDER_NONE => passthrough.
+- ASSUMPTION: Ghostlify may store its own keys inside Crane's container settings.
+- UNVERIFIED (needs on-device test): whether Crane persists unknown keys in container settings, and whether the dictionary returned in a sandboxed app contains them.
+- Phase 2 UI is what writes these keys; Phase 1 has no writer, so until then a container only spoofs if the keys are written by hand or by another tool.
+- Order guarantee in code: `libSandy_works()` then `libSandy_applyProfile("Ghostlify") == kLibSandySuccess` before any CraneManager call; failure => GL_PROVIDER_ERROR => passthrough.
+
+## D-010 Phase 1 injection gate and routing (T4)
+- `gl_should_inject` (src/GLProcess.c): only processes whose main bundle path ends in `.app` (rejects `.appex` extensions and daemons) and whose bundle id is non-empty, <= 255 bytes, not `com.apple.springboard` and not under `com.apple.`. Fail closed: Apple system apps are skipped in Phase 1 (deliberate, not tested on device).
+- Profile is resolved once per process in `%ctor`, on a background queue with a 500 ms bounded wait. Timeout or passthrough => no hook is installed, and that decision is final for the process lifetime (a late result only touches a heap context, never globals read by hooks). Cost: up to 500 ms added to launch of an injected app in the worst case. NOT tested on device.
+- Logs use fixed event codes via os_log (`skip`, `passthrough`, `active`, and provider error codes); no bundle id, container id or profile value is logged.

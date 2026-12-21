@@ -50,3 +50,21 @@ libsandy.tbd (our own file):
     ...
 
 - arm64e: the build links, but ld warns "was built with an incompatible arm64e ABI compiler" for every arm64e object (cause not verified; probably the old arm64e ABI of clang 11.1.0). The arm64e slice is built, NOT tested; it may be unusable on iOS 16 arm64e devices (not the iPhone 8 target, which is arm64).
+
+## T4: hooks and routing (host tests + compile only)
+- `src/GLProcess.*` (pure C): injection gate, see D-010. `src/GLRouter.*` (pure C): routing of MGCopyAnswer keys `ProductType`, `HWModelStr`, `ProductVersion`; sysctlbyname names `hw.machine`, `hw.model`, `kern.osproductversion`; `isOperatingSystemAtLeastVersion:` comparison; uname machine copy. Host-tested by `tests/test_process.c` and `tests/test_router.c`.
+- `src/GLCraneProvider.{h,m}` and `Tweak.xm`: device-only, compiled by Theos (arm64 and arm64e), NOT run anywhere. Hooks: MSHookFunction on `uname` (machine only), `sysctlbyname`, `MGCopyAnswer` (found via dlopen/dlsym of libMobileGestalt, skipped if the symbol is missing); Logos hooks on `-[UIDevice systemVersion]`, `-[NSProcessInfo operatingSystemVersion]`, `-[NSProcessInfo isOperatingSystemAtLeastVersion:]`.
+- Process skip: SpringBoard, extensions, daemons and `com.apple.*` apps install no hook at all. Because `Ghostlify.plist` filters on `com.apple.UIKit` (D-007), the dylib is loaded into every UIKit process and the `%ctor` is the only gate.
+- sysctlbyname on a too-small buffer returns -1 with errno ENOMEM and writes nothing (real sysctl copies a partial result); only read calls (no new value) are routed.
+- Link dependency: `libsandy.dylib` and `libcrane.dylib` are linked via `@rpath` (rpath includes `/var/jb/usr/lib`); if either is missing the tweak dylib fails to load in that process, which is passthrough by construction. CydiaSubstrate is linked via `@rpath/CydiaSubstrate.framework/CydiaSubstrate` (provider on Dopamine unverified).
+
+## Known leaks (Phase 1)
+These are NOT spoofed. Spoofing them would need kernel and build strings that are not verified here and are not invented. They can contradict the spoofed model/OS:
+- `uname` release/version fields, `kern.osrelease`, `kern.osversion`, `kern.version`.
+- `-[NSProcessInfo operatingSystemVersionString]` (still real).
+- Raw syscalls and `sysctl()` by MIB (only the name-based `sysctlbyname` is hooked).
+- Screen bounds/scale and other hardware capabilities (a real iPhone 8 screen under a spoofed Pro model).
+- CoreFoundation/system version plists (`SystemVersion.plist` and similar file reads).
+- Other MGCopyAnswer keys (serial number, UDID, device class details, etc.) pass through.
+- Internal frameworks that read the spoofed `isOperatingSystemAtLeastVersion:` / `systemVersion` inside the app process get the spoofed answer (can change framework behavior if spoofing a higher iOS than the real one).
+- MGCopyAnswer hookability on iOS 16/17 (symbol shape, internal callers using `MGCopyAnswer_internal`) is UNVERIFIED on device.
