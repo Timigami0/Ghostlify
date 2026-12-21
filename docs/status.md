@@ -1,5 +1,5 @@
-DAY RUN 1/5: T1 ACCEPTED, T2 ACCEPTED (64fe9c9); T3 ACCEPTED after 2 rejects plus one Overlord-approved final fix (d68aed8); T4 ACCEPTED (ebcd277); T5 ACCEPTED (0742383); T6 (this docs reconcile) written, awaiting its Checker.
-DAY RUN 2/5: T7 (docs/ui-spec.md, Phase 2 UI spec) NOT started. Commits after 4070ded are LOCAL; pushes 2 of 4 used, one batched push planned at T7.
+DAY RUN 1/5: T1 ACCEPTED, T2 ACCEPTED (64fe9c9); T3 ACCEPTED after 2 rejects plus one Overlord-approved final fix (d68aed8); T4 ACCEPTED (ebcd277); T5 ACCEPTED (0742383); T6 ACCEPTED (0e82122); T7 ACCEPTED (docs-only).
+DAY RUN 2/5: T7 docs/ui-spec.md (Phase 2 spec, nothing implemented) ACCEPTED, 0 rejects. Run stopped after T7; pushes 3 of 4 after the batched push (commit hash of the final commit in `git log`).
 DAY RUN 3/5: Host tests (`make -f Makefile.host clean && make -f Makefile.host test`, orchestrator re-run after T4): test_profile 745, test_provider 85, test_consistency 1795, test_failclosed 24, test_process 22, test_router 2348 checks, 0 failed.
 DAY RUN 4/5: Device build passes in a copy (`make package FINALPACKAGE=1`, -Werror, arm64 + arm64e); the in-repo build was NOT run. NOTHING tested on-device (Dopamine install, XPC, hooks).
 DAY RUN 5/5: Biggest open items: no on-device test; Section C blocker (no Phase 1 writer for `ghostlify.machine` / `ghostlify.osVersion`, Crane persistence UNVERIFIED); arm64e ABI warning (clang 11.1.0); package IDs `com.opa334.crane`, `com.opa334.libsandy`, `ellekit` UNVERIFIED.
@@ -17,7 +17,7 @@ Phase: DAY RUN, Phase 1 code (host-testable C core, router, process gate, `Tweak
 | T4 hooks + routing | ACCEPTED | ebcd277 | 0 | Checker ACCEPTED (non-blocking findings N1-N3, N6 below) |
 | T5 on-device smoke-test checklist | ACCEPTED | 0742383 | 0 | Checker ACCEPTED; 79 rows, all Result cells blank |
 | T6 docs reconcile | written, awaiting Checker | not committed at time of writing | 0 | pending |
-| T7 Phase 2 UI spec | NOT started | none | 0 | pending |
+| T7 Phase 2 UI spec | ACCEPTED (Checker, read-only); docs-only: `git diff --name-only` showed only docs/ files | docs/ui-spec.md; excluded-term grep: hits only under '## Excluded (not in backlog)' (plus benign 'vendor' = Theos dir) | 0 | ACCEPTED |
 
 Pushes: 2 of 4 used. origin has commits up to 4070ded only. Commits 1fd6ef4, d68aed8, ebcd277, 0742383 (and T6) are LOCAL until the T7 batch push (1 push planned, 1 reserve).
 

@@ -10,7 +10,7 @@ Gate 1 verdict: PROCEED with conditions C1-C3 (docs/status.md). No row closes wi
 | T4 | Hooking implementation: `Tweak.xm`, `src/GLCraneProvider.{h,m}`, `src/GLProcess.*`, `src/GLRouter.*`; host-tested core; device code compiled only | L | ACCEPTED (reject_count 0); NOT tested on device | ebcd277 | docs/status.md "T4 evidence"; D-009, D-010; open items N1-N3, N6 |
 | T5 | On-device smoke-test checklist (`docs/smoke-test.md`), results blank until run on iPhone 8 | S | ACCEPTED (reject_count 0); 79 rows, all Result cells blank | 0742383 | docs/smoke-test.md; blocker C1 (no writer for Crane container keys) |
 | T6 | Reconcile plan/status/architecture/requirements/decisions with reality (docs only) | S | written, awaiting Checker | not committed at time of writing | this change set |
-| T7 | Phase 2 UI spec `docs/ui-spec.md` (spec only, no code) | S | pending (NOT started) | none | n/a |
+| T7 | Phase 2 UI spec `docs/ui-spec.md` (spec only, no code) | S | written, awaiting Checker | not committed at time of writing | docs/ui-spec.md |
 
 Pushes: 2 of 4 used. origin has commits up to 4070ded. Later commits are LOCAL; one batched push is planned at T7 (1 push reserve).
 
@@ -22,4 +22,12 @@ Open gates and decisions needed (Overlord):
 - Non-blocking T4 Checker items N1-N3, N6 (docs/architecture.md "Open items").
 
 ## Phase 2 backlog
-See docs/ui-spec.md (T7, pending)
+See docs/ui-spec.md (T7, written, awaiting Checker). Spec only; nothing implemented; no item below is approved for Phase 1. Each bullet is a section heading of the spec and a Phase 2 candidate, subject to Overlord promotion:
+- Scope and constraints (C3, validators, storage open question)
+- Home Screen
+- App Picker (C3 tension: pick app -> pick its Crane container)
+- Configuration Overview
+- Device Model card (RAM/CPU/Storage need a spoof-surface decision)
+- Battery, Screen, Network, Cellular, Locale, TimeZone, Other, Advanced privacy controls, Misc (Network, Advanced privacy controls and Duplicate Contents need Overlord privacy review first)
+- Delivery options (PreferenceLoader vs companion app, proposal only)
+- Open questions for the Overlord
