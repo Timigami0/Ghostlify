@@ -6,4 +6,4 @@ Description: Per-container iPhone model and iOS version spoofing synced with Cra
 Maintainer: Timigami0
 Author: Timigami0
 Section: Tweaks
-Depends: firmware (>= 15.0), ellekit, com.opa334.libsandy (>= 1.1.6)
+Depends: firmware (>= 15.0)

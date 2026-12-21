@@ -8,6 +8,7 @@
 | D-004 | Theos installed under /home/claude (non-root), outside repo. | DONE |
 | D-005 | Idea-Killer verdict (product-lead): see docs/status.md | see status |
 | D-007 | Overlord approved extending WRITE_SCOPE to the repo-root `Ghostlify.plist` (MobileSubstrate filter required by Theos, makefiles/instance/tweak.mk:36-43; see D-006 open items). Content: Filter -> Bundles -> [`com.apple.UIKit`]. Consequence for T4: because UIKit loads into every UIKit process, the T4 init MUST detect SpringBoard, app extensions and non-app daemons and skip XPC/libSandy/hook installation for them (pass-through, fail-closed). NOT tested: the skip logic does not exist yet (T4), and the filter's load behavior on Dopamine/ElleKit is unverified on-device. | ACCEPTED (Overlord) |
+| D-008 | control Depends reduced to firmware (>= 15.0) per Overlord Decision 4; com.opa334.crane, com.opa334.libsandy, ellekit ids to be verified in Sileo on iPhone 8 (docs/smoke-test.md, T5); NOT verified | ACCEPTED (Overlord Decision 4) |
 
 ## License audit (read-only; not legal advice)
 | Component | Source rev | License evidence | Verdict |

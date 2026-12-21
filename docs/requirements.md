@@ -23,7 +23,7 @@ Ghostlify: personal-use iOS jailbreak tweak simulating per-container device mode
 No Crane Lite; no DRM / anti-fraud evasion or app-specific bypass targeting; no paid account or deploy actions.
 
 ## Open items
-- Verify rootless libSandy lookup path in libSandy source (README only so far).
+- Verify rootless libSandy lookup path in libSandy source (README only so far). DONE: closed by D-006 (source-verified; on-device NOT verified).
 - Crane-Resources license gap: Overlord sign-off needed before libCrane.h enters git.
 - arm64 vs arm64e behaviour differences on-device.
 - Exact process allow-list (`AllowedProcesses`) for the libSandy profile: decided: `["*"]` (C3, no per-app lists), see D-006; the grant is only the Crane helper mach lookup.

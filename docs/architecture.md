@@ -16,7 +16,7 @@ Theos + L1ghtmann iOS toolchain (clang 11.1.0) + theos/sdks (iPhoneOS15.6, 16.5)
 ## Test tracking: host vs on-device
 | Area | Host-tested | On-device NOT tested |
 |---|---|---|
-| Profile validator, provider interface | nothing yet | n/a |
+| Profile validator, provider interface | T1/T2 ACCEPTED (64fe9c9): `make -f Makefile.host test`, counts in docs/status.md | n/a |
 | Hooks (5 APIs) | nothing yet | all: needs iPhone 8 / Dopamine |
 | libSandy profile applies to target app | nothing | all |
 | Crane XPC timing at app launch | nothing | all |
@@ -33,7 +33,7 @@ Theos + L1ghtmann iOS toolchain (clang 11.1.0) + theos/sdks (iPhoneOS15.6, 16.5)
 - Makefile: `THEOS_PACKAGE_SCHEME = rootless`, `ARCHS = arm64 arm64e`, `TARGET = iphone:clang:latest:15.0`, tweak `Ghostlify`, libraries `crane sandy`, flags `-fobjc-arc -Isrc -Wall -Werror`. `src/GLProviderFake.c` is host-test only and is not in the tweak sources.
 - Staged layout under `/var/jb`: `Library/MobileSubstrate/DynamicLibraries/Ghostlify.{dylib,plist}` and `Library/libSandy/Ghostlify.plist` (profile: mach lookup of `com.opa334.cranehelperd.xpc`, see D-006).
 - Local-only link stubs (NOT in git, must be re-created on every other machine): libSandy ships no .tbd and its dylib could not be built here (iOS SDK lacks xpc/xpc.h). The linker used here ignores TBD v5 JSON, so stubs must be TBD v4 YAML. Place copies at `$THEOS/lib/libsandy.tbd` and `$THEOS/lib/iphone/rootless/libsandy.tbd`. The Crane stub at `$THEOS/lib/iphone/rootless/libcrane.tbd` was converted from v5 to v4 for the same reason (original kept as `libcrane.v5.tbd.bak` beside it). `libCrane.h` stays local-only under `$THEOS/include` (D-003).
-- Rootless targeting of both stubs: the libsandy.tbd below uses install-name `@rpath/libsandy.dylib`, and the libcrane.tbd is placed under `$THEOS/lib/iphone/rootless/`. The Theos rootless scheme sets rpath `/var/jb/usr/lib` (D-006, last table row), so the runtime location is resolved via rpath, not hard-coded. Not verified: the install-name inside libcrane.tbd was not re-checked here, and neither dylib was loaded on a device.
+- Rootless targeting of both stubs: the libsandy.tbd below uses install-name `@rpath/libsandy.dylib`, and the libcrane.tbd is placed under `$THEOS/lib/iphone/rootless/`. The Theos rootless scheme sets rpath `/var/jb/usr/lib` (D-006, last table row), so the runtime location is resolved via rpath, not hard-coded. Checked: the install-name inside libcrane.tbd is `@rpath/libcrane.dylib` in both the v4 file and the v5 backup (libcrane.v5.tbd.bak). Not verified: neither dylib was loaded on a device.
 - libsandy.tbd symbol completeness is UNVERIFIED until device testing: the export list below (`_libSandy_applyProfile`, `_libSandy_works`) is hand-written, because the real dylib could not be built here.
 
 libsandy.tbd (our own file):
