@@ -1,12 +1,12 @@
 # Backlog
 
-Seeded from `docs/ui-spec.md` sections 2.1 to 2.5. Every item is a Phase 2 UI candidate: nothing is implemented.
+Seeded from `docs/ui-spec.md` sections 2.1 to 2.5. Every item is a Phase 2 UI item. Only the UI-01 mode placeholder has code (CARD-001, compiled only, not run on a device); the rest are candidates with nothing implemented.
 Promotion to an active card requires Overlord approval.
-Open question: delivery as a PreferenceLoader bundle or a companion app (ui-spec sections 3 and 5).
+Delivery: PreferenceLoader bundle proposed under CARD-001, pending Overlord confirmation (ui-spec sections 3.1 and 5).
 
 | ID | Title | ui-spec | Status | Constraint / review flag |
 |---|---|---|---|---|
-| UI-01 | Home Screen | 2.1 | candidate, not promoted | "Global" must not imply per-app targeting |
+| UI-01 | Home Screen | 2.1 | in progress: CARD-001 (mode placeholder only) | "Global" must not imply per-app targeting |
 | UI-02 | App Picker | 2.2 | candidate, not promoted | Needs Overlord confirmation (C3): pick app, then its Crane container; system apps shown disabled |
 | UI-03 | Configuration Overview | 2.3 | candidate, not promoted | "Global" resolves to chosen Crane containers only (C3); Apply disabled while any validator fails |
 | UI-04 | Device Model card | 2.4 | candidate, not promoted | Offer only validated table tuples; custom name not hooked in Phase 1 (N6); RAM/CPU/Storage need a spoof-surface decision |

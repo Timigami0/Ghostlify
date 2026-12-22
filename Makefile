@@ -12,6 +12,6 @@ Ghostlify_CFLAGS = -fobjc-arc -Isrc -Wall -Werror
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
-# Phase 1 debug CLI (D-012): one `make package` builds tweak + ghostlifyctl.
-SUBPROJECTS += tools/ghostlifyctl
+# One `make package` builds tweak + ghostlifyctl (D-012) + the prefs bundle (CARD-001).
+SUBPROJECTS += tools/ghostlifyctl prefs
 include $(THEOS_MAKE_PATH)/aggregate.mk

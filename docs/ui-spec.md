@@ -1,7 +1,7 @@
 # Phase 2 UI spec (T7)
 
-Status: Phase 2 SPEC ONLY. Nothing implemented. UI-only: tx hashes: none, UI only.
-Document state: T7 ACCEPTED (Checker, read-only). No code, no Phase 1 change, no T4 expansion. Every API, path and entitlement below is UNVERIFIED unless a repo or Theos file is cited.
+Status: Phase 2 spec. Only the CARD-001 Home mode placeholder (`prefs/`) exists: compiled only, NOT run on a device. UI-only: tx hashes: none, UI only.
+Document state: T7 ACCEPTED (Checker, read-only) before the CARD-001 edits; those edits are not part of that verdict. T7 added no code, no Phase 1 change, no T4 expansion. Every API, path and entitlement below is UNVERIFIED unless a repo or Theos file is cited.
 
 ## 1. Scope and constraints
 - C3 (docs/status.md) still restricts Phase 1 to chosen Crane containers: no per-app target lists, no jailbreak-detection hiding. Nothing here relaxes that.
@@ -76,6 +76,18 @@ Theos checks done (read-only): `/home/claude/theos/vendor/include/libprefs/prefs
 | Fit with the screens above | Home/Config as lists; Device Model card as list with selector | All screens as designed |
 | Proposed (not locked) | Start with PreferenceLoader for the minimal writer (machine, osVersion, Master Enable) (Phase 1 already has the `ghostlifyctl` CLI writer, D-012); companion app only if the grid UI is wanted | Overlord decision |
 
+### 3.1 Decision note (CARD-001)
+PreferenceLoader bundle chosen for the minimal shell. Proposed under CARD-001, pending Overlord confirmation in PR review. Reasons, from the table above: native Settings integration, small footprint, and no app entitlements or signing set to work out. The companion app is deferred until the grid UI is wanted.
+
+What exists: `prefs/` (bundle `GhostlifyPrefs`) with one Home screen holding a Local/Global control, stored as the top-level string `uiMode` (`local` or `global`, default `local`) in the Ghostlify plist; schema version stays 1. Tutorial, Preferred Country and Misc are not built.
+
+Limits:
+1. `uiMode` is read by nothing in the tweak. The choice has no effect on any app.
+2. `ghostlifyctl set/clear` rewrites the file with only `version` and `entries` (`GLStoreWrite`), so it drops `uiMode` and the UI falls back to Local. Fixing this needs a change in `src/`, out of scope for CARD-001.
+3. UI and CLI writes are unlocked read-modify-write (N4): a simultaneous write can lose one update, INCLUDING profile entries.
+4. Whether the Settings process can read or write this path on Dopamine is NOT tested.
+5. `control` has no Depends on PreferenceLoader because its package id on this device is UNVERIFIED (D-008 rule). Without PreferenceLoader the entry does not appear.
+
 ## Excluded (not in backlog)
 Out of scope: DRM/anti-fraud/app-specific bypass or detection circumvention; CLAUDE.md C3 and the Project Brief out-of-scope list (docs/requirements.md "Out of scope"). These will NOT be built and have no backlog entry.
 - Device Check integrity bypass: anti-fraud/DRM bypass.
@@ -96,7 +108,7 @@ Out of scope: DRM/anti-fraud/app-specific bypass or detection circumvention; CLA
 8. Do Apple system apps stay skipped (D-010) in the UI too?
 
 ## 6. NOT tested / NOT built
-- Nothing in this document is implemented, compiled or tested; no UI code exists.
+- Only the CARD-001 Home mode placeholder (section 3.1) is implemented. It is compiled only, NOT run on a device, and its read/write behaviour has no test. Nothing else in this document is implemented.
 - NOT verified: every API surface in 2.5; PreferenceLoader and companion-app paths and entitlements; AltList availability; Crane persistence of unknown keys (D-009); whether Settings can write the prefs paths; libSandy/XPC behaviour from a companion app.
 - NOT verified: hardware specs (RAM, CPU, Storage) for any model; no values are supplied here.
-- Phase 1 device evidence is a partial, Overlord-reported run (install, some `ghostlifyctl` commands, Opera launch); hook behaviour in apps is NOT tested (docs/status.md, docs/smoke-test.md). Nothing in this UI spec has been run.
+- Phase 1 device evidence is a partial, Overlord-reported run (install, some `ghostlifyctl` commands, Opera launch); hook behaviour in apps is NOT tested (docs/status.md, docs/smoke-test.md). No UI from this spec has been run.
