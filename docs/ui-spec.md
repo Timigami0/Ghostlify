@@ -1,0 +1,114 @@
+# Phase 2 UI spec (T7)
+
+Status: Phase 2 spec. Only the CARD-001 Home mode placeholder (`prefs/`) exists: compiled only, NOT run on a device. UI-only: tx hashes: none, UI only.
+Document state: T7 ACCEPTED (Checker, read-only) before the CARD-001 edits; those edits are not part of that verdict. T7 added no code, no Phase 1 change, no T4 expansion. Every API, path and entitlement below is UNVERIFIED unless a repo or Theos file is cited.
+
+## 1. Scope and constraints
+- C3 (docs/status.md) still restricts Phase 1 to chosen Crane containers: no per-app target lists, no jailbreak-detection hiding. Nothing here relaxes that.
+- This UI would be the missing WRITER for `ghostlify.machine` and `ghostlify.osVersion` (D-009). Update: in Phase 1 the CLI `ghostlifyctl` (D-012) is the writer, via a Ghostlify-owned plist; this UI would replace or wrap it in Phase 2.
+- Every value from the UI must pass the same fail-closed validators before being written: `gl_profile_make` / `gl_profile_validate` in `src/GLProfile.c` (consistent tuple of machine, board id, OS version; OS major range GL_SPOOF_OS_MIN 15 to GL_SPOOF_OS_MAX 18, per `src/GLProfile.h`). Invalid input => nothing is written (fail closed). The reader side stays fail-closed too (missing or non-string key => passthrough).
+- Settings storage is an OPEN design question. Crane's own container-settings storage is not documented here and no Crane storage path is invented. Whether Crane persists unknown container keys is UNVERIFIED (D-009).
+- A UI value that has no hook in Phase 1 does nothing until a separate, Overlord-approved backlog promotion adds a hook and tests. The UI spec itself promises no behaviour.
+
+## 2. Screens and modules
+Status for every module in 2.x: Phase 2 candidate, not in Phase 1 spoof surface unless stated. "API surface" entries are UNVERIFIED.
+
+### 2.1 Home Screen
+| Item | Detail |
+|---|---|
+| Fields / controls | Mode switch Local vs Global; short tutorial (first-run text); Preferred Country picker; Misc entry |
+| Validation | Mode is a two-value enum; Preferred Country must come from a fixed list (no free text) |
+| Read-only | Tutorial text; current mode label |
+| Note | "Global" must not imply per-app targeting (see 2.2 and 2.3) |
+
+### 2.2 App Picker
+| Item | Detail |
+|---|---|
+| Controls | Tabs All / System / User; grid with checkmarks; search field |
+| Validation | Search is display filtering only; selection output is a container identifier plus owning app bundle id |
+| Read-only | App list and icons (read from the system, API UNVERIFIED) |
+
+Tension with C3: a checkmark grid reads like a per-app target list, which C3 forbids. Proposed resolution: "pick app -> pick its Crane container". The picker only chooses WHICH app's Crane containers to configure; the unit that gets a profile is a Crane container the user already created in Crane, never a bare app. Apps without a Crane container show as not configurable. System-app rows would conflict with D-010 (Apple apps skipped in Phase 1): show them disabled, labelled "skipped". Needs Overlord confirmation.
+
+### 2.3 Configuration Overview
+| Item | Detail |
+|---|---|
+| Layout | 3-tab bottom bar: Spoofer, Advanced, Misc |
+| Controls | Master Enable toggle; dropdown "Global: Choose" vs "Per-App Crane Containers"; actions Formulate, Generate, Apply; 3x3 module grid (entries 2.4 to 2.13) |
+| Action semantics (proposed) | Formulate = assemble a candidate profile from selections; Generate = run the validators and show the resolved tuple; Apply = write validated values and show a toast confirmation. Apply is disabled while any validator fails |
+| Validation | Apply requires a container selected and a validated tuple; toast text states what was written, never claims the app is spoofed (not testable from the UI) |
+| Read-only | Resolved tuple preview after Generate |
+| Note | "Global: Choose" must still resolve to chosen Crane containers (C3), not to all apps |
+
+### 2.4 Device Model card
+| Item | Detail |
+|---|---|
+| Controls | Custom name text field; model selector (iPhone X to iPhone 15 Pro Max) fed from `gl_devices[]` in `src/GLProfile.c`; OS Version chip (restricted by the table's per-device min/max iOS) |
+| Read-only | Marketing name, hw.machine, board id (hw.model) from the table; RAM, CPU, Storage chips |
+| Validation | Selector offers only table rows; OS version offered only within the device's min..max iOS and the 15..18 spoof range; free-text OS version rejected unless it parses via `gl_parse_version` and validates |
+| Custom name | Display or `UIDevice name` text: not hooked in Phase 1 (N6). Treat as Phase 2 candidate; free text needs length and character validation |
+| RAM / CPU / Storage | Phase 2 candidate, needs spoof-surface decision. They are NOT in the Phase 1 spoof surface, no verified data exists in the repo, and they would be new unverified leak and consistency surfaces (real values would contradict displayed ones). Do not promise. Read-only chips may show only values from a verified table, or be omitted |
+| Phase 1 link | Only machine and OS version map to Phase 1 hooks (MGCopyAnswer, uname, sysctlbyname, UIDevice systemVersion, NSProcessInfo) and to the D-009 keys |
+
+### 2.5 Backlog modules (each: Phase 2 candidate)
+| Module | Controls | API surface needed (UNVERIFIED) | Consistency / ownership notes | Privacy / safety concern |
+|---|---|---|---|---|
+| Battery | State picker, Low Power Mode toggle | `UIDevice` battery state/level, `NSProcessInfo lowPowerModeEnabled` (unverified) | Level and state must agree; LPM must agree with level | Low |
+| Screen | Brightness override, proximity toggle, face-up toggle | `UIScreen brightness`, `UIDevice proximityState`, orientation (unverified) | Screen bounds/scale already a Known leak (architecture.md): a brightness override does not fix it | Low; changes behaviour of apps that dim or lock on proximity |
+| Network | VPN status, Wi-Fi IP, Cellular IP, SSID, BSSID | getifaddrs, NEHotspotNetwork/CaptiveNetwork, VPN interface flags (unverified) | IP, SSID, BSSID must be mutually plausible and agree with Cellular status | HIGH: SSID/BSSID/IP are sensitive; flag for Overlord review before any backlog promotion |
+| Cellular | Carrier, region, 5G/4G/3G | CoreTelephony carrier and radio-access-technology APIs (unverified) | Must agree with Preferred Country, Locale and Network | Medium: carrier/region identity; Overlord review |
+| Locale | Placeholder only | NSLocale (unverified) | Must agree with Preferred Country and TimeZone | Low; placeholder, no controls defined yet |
+| TimeZone | Zone picker | NSTimeZone / CFTimeZone (unverified) | Must agree with Locale and Preferred Country | Low to medium |
+| Other | can-send-text flag, can-send-mail flag | `MFMessageComposeViewController canSendText`, `MFMailComposeViewController canSendMail` (unverified) | Independent flags | Low |
+| Advanced privacy controls | Pasteboard read-block, Albums blacklist | `UIPasteboard`, Photos album enumeration (unverified) | Albums blacklist needs a per-container album list; ownership of that list is undefined | HIGH: touches clipboard and photo library data; flag for Overlord review before any promotion; behaviour on blocked reads (empty vs error) undefined |
+| Misc | Preferred Country; Duplicate Settings and Contents across containers | Country: NSLocale region (unverified); Duplicate: Crane container copy (no Crane API verified) | Preferred Country drives Locale/Cellular defaults. "Duplicate Settings" copies Ghostlify keys only; "Contents" (app data) is Crane's domain and is NOT proposed | Duplicate Contents moves user data between containers: Overlord review, likely out of scope |
+
+## 3. Delivery options (proposal only, Overlord decides)
+Theos checks done (read-only): `/home/claude/theos/vendor/include/libprefs/prefs.h` references PreferenceLoader (line 5, 11); `/home/claude/theos/docs/NIC.html:99` lists a `preference_bundle` template; Cephei/CepheiPrefs/CepheiUI/Alderis frameworks exist under `/home/claude/theos/vendor/lib/` (e.g. `Cephei.framework/Headers/HBPreferences.h`, `CepheiPrefs.framework/Headers/HBListController.h`, `Alderis.framework/Headers/Alderis.h`); `/home/claude/theos/makefiles/instance/application.mk:21` sets `LOCAL_INSTALL_PATH = /Applications` (rootless prefix handling not read). AltList: no match found anywhere under `/home/claude/theos` (Grep): not present, UNVERIFIED as an external dependency.
+
+| Aspect | PreferenceLoader bundle | Standalone companion app |
+|---|---|---|
+| Rootless install location | `/var/jb/Library/PreferenceLoader/Preferences/` entry plist + bundle (UNVERIFIED) | `/var/jb/Applications/Ghostlify.app` (UNVERIFIED; Theos app template default `/Applications`, application.mk:21) |
+| Prefs storage | plist under `/var/jb/var/mobile/Library/Preferences` (UNVERIFIED) | its own prefs or shared plist; needs write access (UNVERIFIED) |
+| Pros | Native Settings integration; Cephei/Alderis available in Theos vendor (verified present); small footprint | Rich UI (grid, tabs, toasts); app picker possible; independent of Settings |
+| Cons | Settings runs sandboxed/limited; rich grid and tab bar hard to build; app picker awkward (would need AltList or custom list; AltList not in Theos tree) | Needs entitlements, signing with ldid (installed per docs/status.md, entitlement set UNVERIFIED); libSandy/XPC considerations for any Crane access (the current libSandy profile grants the helper mach lookup and read access to the Ghostlify plist, AllowedProcesses `["*"]`, D-006, D-012); larger attack surface |
+| Reading Crane data (container list) | Not verified from Settings process | Not verified; may need libSandy plus libCrane (C1 header is local-only) |
+| Fit with the screens above | Home/Config as lists; Device Model card as list with selector | All screens as designed |
+| Proposed (not locked) | Start with PreferenceLoader for the minimal writer (machine, osVersion, Master Enable) (Phase 1 already has the `ghostlifyctl` CLI writer, D-012); companion app only if the grid UI is wanted | Overlord decision |
+
+### 3.1 Decision note (CARD-001)
+PreferenceLoader bundle chosen for the minimal shell. Proposed under CARD-001, pending Overlord confirmation in PR review. Reasons, from the table above: native Settings integration, small footprint, and no app entitlements or signing set to work out. The companion app is deferred until the grid UI is wanted.
+
+What exists: `prefs/` (bundle `GhostlifyPrefs`) with one Home screen holding a Local/Global control, stored as the top-level string `uiMode` (`local` or `global`, default `local`) in the Ghostlify plist; schema version stays 1. Tutorial, Preferred Country and Misc are not built.
+
+Limits:
+1. `uiMode` is read by nothing in the tweak. The choice has no effect on any app.
+2. `ghostlifyctl set/clear` rewrites the file with only `version` and `entries` (`GLStoreWrite`), so it drops `uiMode` and the UI falls back to Local. Fixing this needs a change in `src/`, out of scope for CARD-001.
+3. UI and CLI writes are unlocked read-modify-write (N4): a simultaneous write can lose one update, INCLUDING profile entries.
+4. Whether the Settings process can read or write this path on Dopamine is NOT tested.
+5. `control` has no Depends on PreferenceLoader because its package id on this device is UNVERIFIED (D-008 rule). Without PreferenceLoader the entry does not appear.
+
+## Excluded (not in backlog)
+Out of scope: DRM/anti-fraud/app-specific bypass or detection circumvention; CLAUDE.md C3 and the Project Brief out-of-scope list (docs/requirements.md "Out of scope"). These will NOT be built and have no backlog entry.
+- Device Check integrity bypass: anti-fraud/DRM bypass.
+- Automation Tool Check: app-specific detection bypass.
+- Container path check: app-specific detection bypass.
+- Screenshot-detection circumvention: detection circumvention.
+- Telemetry/SDK spoofing: app-specific bypass, out of brief.
+- Vendor/Advertising/Cloud Identity Token masking: identity-token masking, out of brief.
+
+## 5. Open questions for the Overlord
+1. Delivery: PreferenceLoader first, companion app, or both? (Section 3)
+2. Settings storage (Phase 1 answer: a separate Ghostlify plist, D-012; Crane key persistence still UNVERIFIED): where do `ghostlify.machine` / `ghostlify.osVersion` live (inside Crane container settings per D-009, or a separate Ghostlify plist keyed by container id)? Requires an on-device check of Crane key persistence.
+3. App Picker: approve "pick app -> pick its Crane container" as the C3-compatible model? Show system apps as disabled?
+4. Which modules in 2.5 may be promoted to the backlog, and in what order? The Network, Advanced privacy controls and Duplicate Contents items need explicit review first.
+5. RAM / CPU / Storage chips: omit, or keep as read-only values from a verified table?
+6. Custom name: is it meant to change `UIDevice name`? (Not hooked in Phase 1, N6.)
+7. Preferred Country: which modules does it drive, and who owns consistency with Locale, TimeZone and Cellular?
+8. Do Apple system apps stay skipped (D-010) in the UI too?
+
+## 6. NOT tested / NOT built
+- Only the CARD-001 Home mode placeholder (section 3.1) is implemented. It is compiled only, NOT run on a device, and its read/write behaviour has no test. Nothing else in this document is implemented.
+- NOT verified: every API surface in 2.5; PreferenceLoader and companion-app paths and entitlements; AltList availability; Crane persistence of unknown keys (D-009); whether Settings can write the prefs paths; libSandy/XPC behaviour from a companion app.
+- NOT verified: hardware specs (RAM, CPU, Storage) for any model; no values are supplied here.
+- Phase 1 device evidence is a partial, Overlord-reported run (install, some `ghostlifyctl` commands, Opera launch); hook behaviour in apps is NOT tested (docs/status.md, docs/smoke-test.md). No UI from this spec has been run.

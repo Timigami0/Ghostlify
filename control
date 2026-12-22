@@ -1,0 +1,9 @@
+Package: com.timigami.ghostlify
+Name: Ghostlify
+Version: 0.0.1
+Architecture: iphoneos-arm64
+Description: Per-container iPhone model and iOS version spoofing synced with Crane
+Maintainer: Timigami0
+Author: Timigami0
+Section: Tweaks
+Depends: firmware (>= 15.0)
