@@ -3,6 +3,7 @@
 
 #import <Foundation/Foundation.h>
 #include "GLProfile.h"
+#include "GLStore.h" /* GLStoreResult */
 
 /*
  * Ghostlify-owned plist store, shared by the tweak (reader) and ghostlifyctl
@@ -10,14 +11,6 @@
  * Schema: { version: 1, entries: { "<bundleId>|<containerId>": { machine, osVersion } } }
  * Every failure is fail-closed: no profile is produced.
  */
-typedef enum {
-    GL_STORE_HIT = 0,    /* valid entry found, *out filled via gl_profile_make */
-    GL_STORE_MISS,       /* file or entry absent (not an error) */
-    GL_STORE_UNREADABLE, /* file exists but could not be read (permissions, sandbox, I/O) */
-    GL_STORE_INVALID,    /* file/entry malformed, oversize, wrong version, or tuple rejected */
-    GL_STORE_BAD_ARG     /* bundle/container id rejected by gl_store_id_valid */
-} GLStoreResult;
-
 /* <jbroot>/var/mobile/Library/Preferences/com.timigami.ghostlify.plist (libroot, /var/jb on rootless). */
 NSString *GLStorePlistPath(void);
 
@@ -31,10 +24,20 @@ GLStoreResult GLStoreListKeys(NSString *path, NSArray<NSString *> **keys);
  * Inserts/replaces (machine != NULL) or removes (machine == NULL) one entry, atomically
  * (temp file in the same directory + rename, mode 0644). The directory must already
  * exist. Refuses (GL_STORE_INVALID) to rewrite a file that is not valid v1. Removing from
- * a missing file returns GL_STORE_MISS. Returns GL_STORE_HIT on success.
+ * a missing file, or removing an absent entry, returns GL_STORE_MISS and writes nothing.
+ * All other top-level keys (uiMode included) are kept. Returns GL_STORE_HIT on success.
  * *errnoOut (optional) receives errno for GL_STORE_UNREADABLE.
  */
 GLStoreResult GLStoreWrite(NSString *path, const char *bundleId, const char *containerId,
                            const char *machine, const char *osVersion, int *errnoOut);
+
+/* *isGlobal is 1 only if a valid file stores exactly the global value. HIT if the file is valid v1. */
+GLStoreResult GLStoreReadUIMode(NSString *path, int *isGlobal);
+
+/*
+ * Stores GL_STORE_UIMODE_LOCAL or GL_STORE_UIMODE_GLOBAL (else GL_STORE_BAD_ARG), keeping
+ * every other key. Same file rules as GLStoreWrite; creates a missing file.
+ */
+GLStoreResult GLStoreWriteUIMode(NSString *path, const char *mode, int *errnoOut);
 
 #endif
