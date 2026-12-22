@@ -8,6 +8,7 @@
 #include "check.h"
 #include "GLStore.h"
 #include "GLStoreRoot.h" /* private core, on the test stand-in tests/CoreFoundation/ */
+#include "GLCtlGlobal.h"
 
 /* CHECK with a case label, for checks inside shared helpers. */
 #define CHECKM(c, label) do { if (c) g_pass++; else { g_fail++; \
@@ -355,6 +356,7 @@ static void test_grow_past_limit(void) {
     CHECK(before.n == GL_STORE_MAX_BYTES);
     CHECK(set_entry(p, "com.b", "c2") == GL_STORE_INVALID);
     CHECK(gl_root_write_mode(p, "global", NULL) == GL_STORE_INVALID);
+    CHECK(gl_root_write_global(p, "iPhone15,4", "17.2.1", NULL) == GL_STORE_INVALID);
     CHECK(same_bytes(p, &before) && no_tmp());
     unlink(p);
 }
@@ -579,6 +581,275 @@ static void test_apply_mode(void) {
     }
 }
 
+/* ---- GLCtlGlobal.h: the `--global` commands ---- */
+
+#define BAD_FILE "error=tuple_or_store_file_invalid\n"
+#define FOUND_SHARED "found=yes\nmachine=iPhone15,4\nmarketing=iPhone 15\nmodel=D37AP\nos_version=17.2.1\n"
+
+/* Runs one command and compares the exit code and both streams exactly. argv always holds
+ * four usable strings, so a wrong argc is the only thing wrong in the usage cases. */
+static void ctl_is(const char *path, const char *cmd, int argc, const char *a0, const char *a1,
+                   int want_rc, const char *want_out, const char *want_err, const char *label) {
+    char *argv[] = { (char *)a0, (char *)a1, "extra", "extra", NULL };
+    char *o = NULL, *e = NULL;
+    size_t on = 0, en = 0;
+    FILE *out = open_memstream(&o, &on), *err = open_memstream(&e, &en);
+    if (!out || !err) { puts("setup: open_memstream"); exit(2); }
+    int rc = gl_ctl_global(cmd, argc, argv, path, out, err);
+    fclose(out);
+    fclose(err);
+    CHECKM(rc == want_rc, label);
+    CHECKM(strcmp(o, want_out) == 0, label);
+    CHECKM(strcmp(e, want_err) == 0, label);
+    free(o);
+    free(e);
+}
+static void ctl_set(const char *p, const char *machine, const char *os, int rc, const char *out,
+                    const char *err, const char *label) {
+    ctl_is(p, "set", 2, machine, os, rc, out, err, label);
+}
+static void ctl_set_ok(const char *p, const char *label) {
+    ctl_set(p, "iPhone15,4", "17.2.1", 0, "result=set\n", "", label);
+}
+static void ctl_get(const char *p, int rc, const char *out, const char *err, const char *label) {
+    ctl_is(p, "get", 0, "", "", rc, out, err, label);
+}
+static void ctl_clear(const char *p, int rc, const char *out, const char *err, const char *label) {
+    ctl_is(p, "clear", 0, "", "", rc, out, err, label);
+}
+
+/* Bytes and inode as before: nothing was written (a save renames a new file into place). */
+static ino_t inode_of(const char *p) { struct stat st; return lstat(p, &st) == 0 ? st.st_ino : 0; }
+
+static void read_global_is(const char *p, GLStoreResult want, const char *label) {
+    GLProfile got = own_p;
+    CHECKM(gl_root_read_global(p, &got) == want, label);
+    CHECKM(want == GL_STORE_HIT ? memcmp(&got, &shared_p, sizeof got) == 0 : zeroed(&got), label);
+}
+
+/* set, get and clear all refuse the path; set and clear report errnum (0: none). */
+static void ctl_refuses(const char *p, int rc, int errnum, const char *label) {
+    char werr[64], rerr[64];
+    snprintf(rerr, sizeof rerr, "%s", rc == GL_CTL_REFUSED ? BAD_FILE : "error=store_io\n");
+    if (errnum) snprintf(werr, sizeof werr, "error=store_io errno=%d\n", errnum);
+    else snprintf(werr, sizeof werr, "%s", rerr);
+    ctl_set(p, "iPhone15,4", "17.2.1", rc, "", werr, label);
+    ctl_clear(p, rc, "", werr, label);
+    ctl_get(p, rc, "", rerr, label);
+    read_global_is(p, rc == GL_CTL_REFUSED ? GL_STORE_INVALID : GL_STORE_UNREADABLE, label);
+    CHECKM(no_tmp(), label);
+}
+static void ctl_refuses_bytes(const void *bytes, size_t n, const char *label) {
+    const char *p = path_of("ctlbad.plist");
+    static Snap before;
+    put(p, bytes, n);
+    snap(p, &before);
+    ino_t ino = inode_of(p);
+    ctl_refuses(p, GL_CTL_REFUSED, 0, label);
+    CHECKM(same_bytes(p, &before) && inode_of(p) == ino, label);
+    unlink(p);
+}
+
+static void test_ctl_global_commands(void) {
+    const char *p = path_of("ctl.plist");
+    static Snap before;
+
+    /* missing file: get and clear create nothing, set creates it */
+    ctl_get(p, 0, "found=no\n", "", "get, no file");
+    ctl_clear(p, 0, "result=absent\n", "", "clear, no file");
+    read_global_is(p, GL_STORE_MISS, "read, no file");
+    CHECK(!exists(p));
+    ctl_set_ok(p, "set, no file");
+    CHECK(stored_mode(p, NULL) && entry_is(p, 0, NULL, NULL, NULL));
+    ctl_get(p, 0, FOUND_SHARED, "", "get after set");
+    read_global_is(p, GL_STORE_HIT, "read after set");
+    CHECK(gl_root_read_global(p, NULL) == GL_STORE_BAD_ARG);
+    unlink(p);
+
+    /* existing file: mode, entries and unknown keys survive set, replace and clear */
+    static const char xml[] = HEAD "<dict>" V1 ONE_ENTRY MODE_G KEEP "</dict>" TAIL;
+    put_text(p, xml);
+    ctl_get(p, 0, "found=no\n", "", "get, no key");
+    read_global_is(p, GL_STORE_MISS, "read, no key");
+    snap(p, &before);
+    ino_t ino = inode_of(p);
+    ctl_clear(p, 0, "result=absent\n", "", "clear, no key");
+    CHECK(same_bytes(p, &before) && inode_of(p) == ino);
+    ctl_set_ok(p, "set, existing file");
+    CHECK(stored_mode(p, "global") && entry_is(p, 1, "com.a|c1", MACHINE, OS) && extras_kept(p, xml));
+    ctl_set(p, "iPhone10,3", "15.4", 0, "result=set\n", "", "replace");
+    ctl_get(p, 0, "found=yes\nmachine=iPhone10,3\nmarketing=iPhone X\nmodel=D22AP\nos_version=15.4.0\n", "",
+            "get after replace");
+    CHECK(stored_mode(p, "global") && entry_is(p, 1, "com.a|c1", MACHINE, OS) && extras_kept(p, xml));
+
+    /* per-container and mode writers keep globalProfile */
+    CHECK(set_entry(p, "com.b", "c2") == GL_STORE_HIT && clear_entry(p, "com.a", "c1") == GL_STORE_HIT);
+    CHECK(gl_root_write_mode(p, "local", NULL) == GL_STORE_HIT);
+    ctl_get(p, 0, "found=yes\nmachine=iPhone10,3\nmarketing=iPhone X\nmodel=D22AP\nos_version=15.4.0\n", "",
+            "get after other writers");
+    ctl_clear(p, 0, "result=cleared\n", "", "clear");
+    CHECK(stored_mode(p, "local") && entry_is(p, 1, "com.b|c2", MACHINE, OS) && extras_kept(p, xml));
+    ctl_get(p, 0, "found=no\n", "", "get after clear");
+    CHECK(no_tmp());
+    unlink(p);
+
+    /* a malformed stored value: get refuses, set replaces it, clear removes it */
+    const char *bad[] = {
+        SHARED_KEY "<string>iPhone15,4</string>", SHARED_KEY "<false/>", SHARED_KEY "<dict/>",
+        SHARED_DICT(S_MACHINE("iPhone15,4")), SHARED_DICT(S_MACHINE("iPhone99,9") S_OS("17.2")),
+        SHARED_DICT(S_MACHINE("iPhone15,4") S_OS("16.5")),
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+        p = apply_file(bad[i]);
+        snap(p, &before);
+        ctl_get(p, GL_CTL_REFUSED, "", BAD_FILE, bad[i]);
+        read_global_is(p, GL_STORE_INVALID, bad[i]);
+        CHECKM(same_bytes(p, &before), bad[i]);
+        ctl_set_ok(p, bad[i]);
+        ctl_get(p, 0, FOUND_SHARED, "", bad[i]);
+        p = apply_file(bad[i]);
+        ctl_clear(p, 0, "result=cleared\n", "", bad[i]);
+        ctl_get(p, 0, "found=no\n", "", bad[i]);
+        CHECKM(entry_is(p, 1, "com.a|c1", MACHINE, OS), bad[i]);
+    }
+    unlink(p);
+}
+
+static void test_ctl_invalid_input(void) {
+    static Snap before;
+    const char *p = path_of("tuple.plist");
+    struct { const char *label, *machine, *os; } bad[] = {
+        { "unknown machine", "iPhone99,9", "17.2" },
+        { "OS above range", "iPhone15,4", "19.0" },
+        { "OS below range", "iPhone10,3", "14.8" },
+        { "OS below device", "iPhone15,4", "16.5" },
+        { "empty machine", "", "17.2" },
+        { "empty OS", "iPhone15,4", "" },
+        { "long machine", "iPhone15,4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "17.2" },
+        { "long OS", "iPhone15,4", "17.000000000000000000000000000000002" },
+        { "not a version", "iPhone15,4", "17.x" },
+        { "negative", "iPhone15,4", "17.-1" },
+    };
+    for (int pass = 0; pass < 2; pass++) { /* 0: no file, 1: existing file with a shared profile */
+        for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+            ino_t ino = inode_of(p);
+            ctl_set(p, bad[i].machine, bad[i].os, GL_CTL_REFUSED, "", BAD_FILE, bad[i].label);
+            CHECKM(pass ? same_bytes(p, &before) && inode_of(p) == ino : !exists(p), bad[i].label);
+        }
+        CHECK(gl_root_write_global(p, MACHINE, NULL, NULL) == GL_STORE_INVALID);
+
+        /* wrong argument counts and unknown commands: usage, nothing printed or written */
+        struct { const char *cmd; int argc; } usage[] = {
+            { "set", 3 }, { "set", 1 }, { "set", 0 }, { "set", 4 }, { "get", 1 }, { "get", 2 },
+            { "clear", 1 }, { "clear", 2 }, { "list", 0 }, { "probe", 0 },
+        };
+        for (size_t i = 0; i < sizeof usage / sizeof *usage; i++) {
+            ino_t ino = inode_of(p);
+            ctl_is(p, usage[i].cmd, usage[i].argc, "iPhone15,4", "17.2.1", GL_CTL_USAGE, "", "", usage[i].cmd);
+            CHECKM(pass ? same_bytes(p, &before) && inode_of(p) == ino : !exists(p), usage[i].cmd);
+        }
+        if (!pass) {
+            put_text(p, ROOT(V1 ONE_ENTRY MODE_G SHARED));
+            snap(p, &before);
+        }
+    }
+    unlink(p);
+
+    char *g[] = { "--global", NULL }, *id[] = { "com.a", "--global", NULL };
+    CHECK(gl_ctl_is_global("set", 1, g) && gl_ctl_is_global("get", 1, g) && gl_ctl_is_global("clear", 1, g));
+    CHECK(!gl_ctl_is_global("list", 1, g) && !gl_ctl_is_global("probe", 1, g));
+    CHECK(!gl_ctl_is_global("set", 2, id) && !gl_ctl_is_global("set", 0, g + 1));
+}
+
+static void test_ctl_bad_files(void) {
+    ctl_refuses_bytes("\x00\xff\x13garbage<<", 12, "garbage");
+    ctl_refuses_bytes("", 0, "empty");
+    static const char v2[] = ROOT("<key>version</key><integer>2</integer>" ONE_ENTRY SHARED);
+    ctl_refuses_bytes(v2, strlen(v2), "version 2");
+
+    static char big[GL_STORE_MAX_BYTES + 2];
+    static const char valid[] = ROOT(V1 ONE_ENTRY MODE_G SHARED);
+    memset(big, ' ', sizeof big);
+    memcpy(big, valid, strlen(valid));
+    ctl_refuses_bytes(big, GL_STORE_MAX_BYTES + 1, "oversize");
+
+    /* a set that would pass the size limit */
+    static char full[GL_STORE_MAX_BYTES + 1];
+    static Snap before;
+    const char *p = path_of("ctlfull.plist");
+    int n = snprintf(full, sizeof full, HEAD "<dict>" V1 ONE_ENTRY "<key>pad</key><string>");
+    size_t tail = strlen("</string></dict>" TAIL);
+    memset(full + n, 'x', sizeof full - 1 - (size_t)n - tail);
+    strcpy(full + sizeof full - 1 - tail, "</string></dict>" TAIL);
+    put_text(p, full);
+    snap(p, &before);
+    ino_t ino = inode_of(p);
+    ctl_set(p, "iPhone15,4", "17.2.1", GL_CTL_REFUSED, "", BAD_FILE, "too large");
+    CHECK(same_bytes(p, &before) && inode_of(p) == ino && no_tmp());
+    unlink(p);
+
+    const char *target = path_of("target.plist"), *link = path_of("link.plist");
+    put_text(target, valid);
+    snap(target, &before);
+    ino = inode_of(target);
+    CHECK(symlink(target, link) == 0);
+    ctl_refuses(link, GL_CTL_RUNTIME, ELOOP, "symlink");
+    struct stat st;
+    CHECK(lstat(link, &st) == 0 && S_ISLNK(st.st_mode));
+    CHECK(same_bytes(target, &before) && inode_of(target) == ino);
+    unlink(link);
+    unlink(target);
+
+    const char *d = path_of("adir");
+    CHECK(mkdir(d, 0700) == 0);
+    ctl_refuses(d, GL_CTL_REFUSED, 0, "directory");
+    CHECK(rmdir(d) == 0); /* still empty */
+
+    const char *f = path_of("fifo");
+    CHECK(mkfifo(f, 0600) == 0);
+    alarm(5); /* a blocking open would hang */
+    ctl_refuses(f, GL_CTL_REFUSED, 0, "fifo");
+    alarm(0);
+    CHECK(lstat(f, &st) == 0 && S_ISFIFO(st.st_mode));
+    unlink(f);
+
+    if (geteuid() == 0) {
+        puts("NOTE: running as root, chmod 000 --global case SKIPPED");
+    } else {
+        const char *l = path_of("locked.plist");
+        put_text(l, valid);
+        snap(l, &before);
+        ino = inode_of(l);
+        CHECK(chmod(l, 0) == 0);
+        ctl_refuses(l, GL_CTL_RUNTIME, EACCES, "chmod 000");
+        CHECK(chmod(l, 0600) == 0 && same_bytes(l, &before) && inode_of(l) == ino);
+        unlink(l);
+    }
+
+    ctl_refuses(NULL, GL_CTL_RUNTIME, 0, "NULL path");
+    const char *np = path_of("nodir/s.plist");
+    char werr[64];
+    snprintf(werr, sizeof werr, "error=store_io errno=%d\n", ENOENT);
+    ctl_set(np, "iPhone15,4", "17.2.1", GL_CTL_RUNTIME, "", werr, "no directory");
+    CHECK(!exists(path_of("nodir")));
+}
+
+/* What `set --global` and `clear --global` mean for the tweak's routing. */
+static void test_ctl_routing(void) {
+    const char *p = apply_file(MODE_G);
+    apply_is(p, GL_PROVIDER_OK, GL_PROVIDER_OK, &own_p, "before set --global");
+    ctl_set_ok(p, "set for routing");
+    apply_is(p, GL_PROVIDER_OK, GL_PROVIDER_OK, &shared_p, "global, chosen");
+    apply_is(p, GL_PROVIDER_NONE, GL_PROVIDER_NONE, NULL, "global, unchosen");
+    CHECK(gl_root_write_mode(p, "local", NULL) == GL_STORE_HIT);
+    apply_is(p, GL_PROVIDER_OK, GL_PROVIDER_OK, &own_p, "local, chosen");
+    CHECK(gl_root_write_mode(p, "global", NULL) == GL_STORE_HIT);
+    apply_is(p, GL_PROVIDER_OK, GL_PROVIDER_OK, &shared_p, "global again");
+    ctl_clear(p, 0, "result=cleared\n", "", "clear for routing");
+    apply_is(p, GL_PROVIDER_OK, GL_PROVIDER_OK, &own_p, "after clear --global");
+    unlink(p);
+}
+
 static void test_root(void) {
     snprintf(dir, sizeof dir, "%s/glstore.XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
     if (!mkdtemp(dir)) { puts("mkdtemp failed"); exit(2); }
@@ -593,6 +864,10 @@ static void test_root(void) {
     test_grow_past_limit();
     test_bad_args_and_perms();
     test_apply_mode();
+    test_ctl_global_commands(); /* after test_apply_mode: uses own_p and shared_p */
+    test_ctl_invalid_input();
+    test_ctl_bad_files();
+    test_ctl_routing();
     CHECK(gls_live == 0);   /* stand-in: every Create has a matching Release */
     CHECK(gls_misuse == 0); /* no over-release, use after release or immutable mutation */
     CHECK(rmdir(dir) == 0); /* nothing left behind */

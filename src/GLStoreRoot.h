@@ -4,12 +4,12 @@
 /*
  * PRIVATE header: load, check and atomically rewrite the root dictionary of the store
  * plist, and apply its UI mode to a resolved profile. Plain C on the CoreFoundation C API (no Objective-C, no Foundation).
- * Include it ONLY from src/GLStoreFile.m and tests/test_store.c. The functions are
+ * Include it ONLY from src/GLStoreFile.m, src/GLCtlGlobal.h and tests/test_store.c. The functions are
  * `static` in a header on purpose: the device and host makefiles stay unchanged, and the
  * host test compiles this same code against the stand-in in tests/CoreFoundation/.
  *
  * Every writer works on a mutable copy of the loaded root and changes only its own key,
- * so the other writer's key and any unknown top-level keys survive. A file that exists but
+ * so the other writers' keys and any unknown top-level keys survive. A file that exists but
  * is unreadable or not valid v1 is never rewritten. Writers are not locked against each
  * other.
  */
@@ -143,6 +143,44 @@ static inline CFMutableDictionaryRef gl_root_new(void) {
 }
 
 /*
+ * What every writer starts from: a mutable copy of the stored root, or a new root if the
+ * file is missing and create is set. On GL_STORE_HIT the caller owns *out; otherwise *out is
+ * NULL. A file that is not valid v1 is reported, never replaced.
+ */
+static inline GLStoreResult gl_root_load_mutable(const char *path, int create, CFMutableDictionaryRef *out,
+                                                 int *err) {
+    *out = NULL;
+    CFDictionaryRef root = NULL;
+    GLStoreResult r = gl_root_load(path, &root, err);
+    if (r == GL_STORE_MISS) {
+        if (!create) return GL_STORE_MISS;
+    } else if (r != GL_STORE_HIT) {
+        return r;
+    }
+    *out = root ? CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0, root) : gl_root_new();
+    if (root) CFRelease(root);
+    return *out ? GL_STORE_HIT : GL_STORE_INVALID;
+}
+
+/* The stored form of a profile: {machine, osVersion}. NULL on failure; the caller owns it. */
+static inline CFMutableDictionaryRef gl_root_profile_dict(const char *machine, const char *osVersion) {
+    CFStringRef m = CFStringCreateWithCString(kCFAllocatorDefault, machine, kCFStringEncodingUTF8);
+    CFStringRef o = CFStringCreateWithCString(kCFAllocatorDefault, osVersion, kCFStringEncodingUTF8);
+    CFMutableDictionaryRef d = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    if (m && o && d) {
+        CFDictionarySetValue(d, CFSTR("machine"), m);
+        CFDictionarySetValue(d, CFSTR("osVersion"), o);
+    } else if (d) {
+        CFRelease(d);
+        d = NULL;
+    }
+    if (m) CFRelease(m);
+    if (o) CFRelease(o);
+    return d;
+}
+
+/*
  * Inserts/replaces (machine != NULL) or removes (machine == NULL) one entry. Contract and
  * result codes are those of GLStoreWrite (src/GLStoreFile.h).
  */
@@ -154,36 +192,22 @@ static inline GLStoreResult gl_root_write_entry(const char *path, const char *bu
     if (machine) {
         if (!osVersion || gl_profile_make(machine, osVersion, &probe) != GL_OK) return GL_STORE_INVALID;
     }
-    CFDictionaryRef root = NULL;
-    GLStoreResult r = gl_root_load(path, &root, err);
-    if (r == GL_STORE_MISS) {
-        if (!machine) return GL_STORE_MISS; /* nothing to clear */
-    } else if (r != GL_STORE_HIT) {
-        return r; /* never overwrite a file that is not valid v1 */
-    }
-    CFMutableDictionaryRef next = root ? CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0, root) : gl_root_new();
-    if (root) CFRelease(root);
-    if (!next) return GL_STORE_INVALID;
+    CFMutableDictionaryRef next = NULL;
+    GLStoreResult r = gl_root_load_mutable(path, machine != NULL, &next, err); /* MISS: nothing to clear */
+    if (r != GL_STORE_HIT) return r;
 
     CFMutableDictionaryRef ents = CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0,
         (CFDictionaryRef)CFDictionaryGetValue(next, CFSTR("entries")));
     CFStringRef k = CFStringCreateWithCString(kCFAllocatorDefault, key, kCFStringEncodingUTF8);
     r = (ents && k) ? GL_STORE_HIT : GL_STORE_INVALID;
     if (r == GL_STORE_HIT && machine) {
-        CFStringRef m = CFStringCreateWithCString(kCFAllocatorDefault, machine, kCFStringEncodingUTF8);
-        CFStringRef o = CFStringCreateWithCString(kCFAllocatorDefault, osVersion, kCFStringEncodingUTF8);
-        CFMutableDictionaryRef e = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
-            &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-        if (m && o && e) {
-            CFDictionarySetValue(e, CFSTR("machine"), m);
-            CFDictionarySetValue(e, CFSTR("osVersion"), o);
+        CFMutableDictionaryRef e = gl_root_profile_dict(machine, osVersion);
+        if (e) {
             CFDictionarySetValue(ents, k, e);
+            CFRelease(e);
         } else {
             r = GL_STORE_INVALID;
         }
-        if (m) CFRelease(m);
-        if (o) CFRelease(o);
-        if (e) CFRelease(e);
     } else if (r == GL_STORE_HIT) {
         if (CFDictionaryContainsKey(ents, k)) CFDictionaryRemoveValue(ents, k);
         else r = GL_STORE_MISS; /* absent entry: nothing is written */
@@ -225,12 +249,9 @@ static inline GLStoreResult gl_root_read_mode(const char *path, int *isGlobal) {
 static inline GLStoreResult gl_root_write_mode(const char *path, const char *mode, int *err) {
     if (!mode || (strcmp(mode, GL_STORE_UIMODE_LOCAL) != 0 && strcmp(mode, GL_STORE_UIMODE_GLOBAL) != 0))
         return GL_STORE_BAD_ARG;
-    CFDictionaryRef root = NULL;
-    GLStoreResult r = gl_root_load(path, &root, err);
-    if (r != GL_STORE_HIT && r != GL_STORE_MISS) return r; /* never overwrite a file that is not valid v1 */
-    CFMutableDictionaryRef next = root ? CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0, root) : gl_root_new();
-    if (root) CFRelease(root);
-    if (!next) return GL_STORE_INVALID;
+    CFMutableDictionaryRef next = NULL;
+    GLStoreResult r = gl_root_load_mutable(path, 1, &next, err);
+    if (r != GL_STORE_HIT) return r;
     CFStringRef value = CFStringCreateWithCString(kCFAllocatorDefault, mode, kCFStringEncodingUTF8);
     r = GL_STORE_INVALID;
     if (value) {
@@ -260,6 +281,56 @@ static inline int gl_root_shared_profile(CFTypeRef shared, GLProfile *out) {
         return 0;
     *out = p;
     return 1;
+}
+
+/*
+ * Sets/replaces (machine != NULL) or removes (machine == NULL) globalProfile, keeping every
+ * other key. A tuple gl_profile_make rejects gives GL_STORE_INVALID before the file is read.
+ * Removing from a missing file, or removing an absent key, returns GL_STORE_MISS and writes
+ * nothing. A present key is replaced or removed whatever it holds.
+ */
+static inline GLStoreResult gl_root_write_global(const char *path, const char *machine, const char *osVersion,
+                                                 int *err) {
+    GLProfile probe;
+    if (machine) {
+        if (!osVersion || gl_profile_make(machine, osVersion, &probe) != GL_OK) return GL_STORE_INVALID;
+    }
+    CFMutableDictionaryRef next = NULL;
+    GLStoreResult r = gl_root_load_mutable(path, machine != NULL, &next, err);
+    if (r != GL_STORE_HIT) return r;
+    if (machine) {
+        CFMutableDictionaryRef d = gl_root_profile_dict(machine, osVersion);
+        if (d) {
+            CFDictionarySetValue(next, CFSTR(GL_STORE_GLOBAL_PROFILE_KEY), d);
+            CFRelease(d);
+        } else {
+            r = GL_STORE_INVALID;
+        }
+    } else if (CFDictionaryContainsKey(next, CFSTR(GL_STORE_GLOBAL_PROFILE_KEY))) {
+        CFDictionaryRemoveValue(next, CFSTR(GL_STORE_GLOBAL_PROFILE_KEY));
+    } else {
+        r = GL_STORE_MISS;
+    }
+    if (r == GL_STORE_HIT) r = gl_root_save(path, next, err);
+    CFRelease(next);
+    return r;
+}
+
+/*
+ * Reads globalProfile. *out is zeroed unless GL_STORE_HIT. MISS: no file or no key.
+ * INVALID: the file is not valid v1, or the stored value is malformed or rejected.
+ */
+static inline GLStoreResult gl_root_read_global(const char *path, GLProfile *out) {
+    if (!out) return GL_STORE_BAD_ARG;
+    memset(out, 0, sizeof *out);
+    CFDictionaryRef root = NULL;
+    GLStoreResult r = gl_root_load(path, &root, NULL);
+    if (r != GL_STORE_HIT) return r;
+    CFTypeRef shared = CFDictionaryGetValue(root, CFSTR(GL_STORE_GLOBAL_PROFILE_KEY));
+    if (!shared) r = GL_STORE_MISS;
+    else if (!gl_root_shared_profile(shared, out)) r = GL_STORE_INVALID;
+    CFRelease(root);
+    return r;
 }
 
 /*

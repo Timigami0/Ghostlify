@@ -10,7 +10,7 @@
 			<key>label</key>
 			<string>Mode</string>
 			<key>footerText</key>
-			<string>This choice is a placeholder and has no effect on any app yet. Profiles still apply only to containers you choose in Crane and set with ghostlifyctl.</string>
+			<string>Local: each container uses its own profile. Global: containers that already have a profile share the one set with ghostlifyctl set --global; if none is set they keep their own. A change applies the next time an app opens.</string>
 		</dict>
 		<dict>
 			<key>cell</key>

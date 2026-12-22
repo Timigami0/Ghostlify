@@ -92,7 +92,17 @@ Mode routing (CARD-003, `gl_root_apply_mode` in `src/GLStoreRoot.h`). A containe
 
 A container without its own valid profile gets the same result as before (none or error); the shared profile is never applied to it.
 
-`globalProfile` is an optional top-level key (schema version stays 1): a dict with the strings `machine` and `osVersion`. It has NO writer yet: neither `ghostlifyctl` nor Settings creates or edits it. Existing writers keep it. Example:
+`globalProfile` is an optional top-level key (schema version stays 1): a dict with the strings `machine` and `osVersion`. Its writer is `ghostlifyctl` (CARD-004); Settings does not create or edit it. The per-container and mode writers keep it, and these commands keep `uiMode`, `entries` and unknown top-level keys.
+
+| Command | Output (exit 0) | Effect |
+|---|---|---|
+| `ghostlifyctl set --global <machine> <osVersion>` | `result=set` | sets or replaces `globalProfile`; creates a missing file |
+| `ghostlifyctl get --global` | `found=yes` and `machine`, `marketing`, `model`, `os_version` lines, or `found=no` (no file or no key) | none |
+| `ghostlifyctl clear --global` | `result=cleared`, or `result=absent` (no file or no key, nothing written) | removes `globalProfile`, whatever it holds |
+
+Exit 1: wrong number of arguments. Exit 2: tuple rejected by `gl_profile_make` (the file is not read), a store file that is not valid v1, or (`get`) a stored value that is malformed or rejected. Exit 3: the file cannot be read or written. After exit 1, 2 or 3 the file is unchanged. The command logic is in `src/GLCtlGlobal.h`; it makes no Crane call.
+
+Example:
 
 ```xml
 <key>uiMode</key>
@@ -109,7 +119,7 @@ A container without its own valid profile gets the same result as before (none o
 The profile is resolved once per process, so a mode or profile change applies at the next launch of the app.
 
 Limits:
-1. The footer text in `prefs/Resources/Root.plist` ("placeholder and has no effect on any app yet") is outdated once a `globalProfile` exists. It must be changed in a later card; `prefs/` was out of scope for CARD-003.
+1. Resolved in CARD-004: the footer text in `prefs/Resources/Root.plist` now describes Local, Global and `ghostlifyctl set --global` (not viewed on a device).
 2. Fixed in CARD-002: `ghostlifyctl set/clear` writes keep `uiMode` and other top-level keys (`src/GLStoreRoot.h`). Host-tested against a CoreFoundation stand-in (`tests/CoreFoundation/`); device result in section 6. An OLDER installed `ghostlifyctl` still drops `uiMode`.
 3. UI and CLI writes are unlocked read-modify-write (N4): a simultaneous write can lose one update, INCLUDING profile entries.
 4. Settings access to this path: only the Overlord-reported result in section 6.
@@ -135,9 +145,10 @@ Out of scope: DRM/anti-fraud/app-specific bypass or detection circumvention; CLA
 8. Do Apple system apps stay skipped (D-010) in the UI too?
 
 ## 6. NOT tested / NOT built
-- Only the CARD-001 Home mode control and the CARD-003 mode routing (section 3.1) are implemented. The plist read/write, preservation and routing logic (`src/GLStoreRoot.h`) has host tests against a CoreFoundation stand-in (`tests/test_store.c`); the ObjC wrappers, `src/GLCraneProvider.m` and the Settings controller have no test. Nothing else in this document is implemented.
+- Only the CARD-001 Home mode control, the CARD-003 mode routing and the CARD-004 `globalProfile` commands (section 3.1) are implemented. The plist read/write, preservation and routing logic (`src/GLStoreRoot.h`) has host tests against a CoreFoundation stand-in (`tests/test_store.c`), as has the `--global` command logic (`src/GLCtlGlobal.h`); `tools/ghostlifyctl/main.m`, the ObjC wrappers, `src/GLCraneProvider.m` and the Settings controller have no test. Nothing else in this document is implemented.
 - CARD-002 device results, Overlord-reported, not independently verified: Settings kept Global after force-closing Settings; the plist held `uiMode=global`, version 1 and the `com.opera.OperaTouch|DEFAULT` entry (`iPhone14,2`, `16.5`); `ghostlifyctl set com.opera.OperaTouch --active iPhone14,2 16.5` returned `result=set` and kept `uiMode=global`.
 - CARD-003 mode routing is NOT run on a device.
+- The CARD-004 build (`--global` commands and new footer text) is NOT run on a device.
 - NOT verified: every API surface in 2.5; PreferenceLoader and companion-app paths and entitlements; AltList availability; Crane persistence of unknown keys (D-009); Settings access to the prefs paths beyond the reported result above; libSandy/XPC behaviour from a companion app.
 - NOT verified: hardware specs (RAM, CPU, Storage) for any model; no values are supplied here.
 - Phase 1 device evidence is a partial, Overlord-reported run (install, some `ghostlifyctl` commands, Opera launch); hook behaviour in apps is NOT tested (docs/status.md, docs/smoke-test.md).

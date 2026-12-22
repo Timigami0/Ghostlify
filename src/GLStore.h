@@ -19,7 +19,8 @@
 #define GL_STORE_UIMODE_LOCAL "local"
 #define GL_STORE_UIMODE_GLOBAL "global"
 
-/* Optional top-level dict {machine, osVersion}: the profile Global mode applies. No writer yet. */
+/* Optional top-level dict {machine, osVersion}: the profile Global mode applies.
+ * Written by `ghostlifyctl set/clear --global` (gl_root_write_global). */
 #define GL_STORE_GLOBAL_PROFILE_KEY "globalProfile"
 
 typedef enum {
