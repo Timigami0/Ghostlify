@@ -1,0 +1,16 @@
+CC ?= cc
+CFLAGS = -std=c11 -Wall -Wextra -Werror -O0 -Isrc
+OUT = build-host
+SRCS = src/GLProfile.c src/GLProvider.c src/GLProviderFake.c src/GLRouter.c src/GLProcess.c src/GLStore.c src/GLSafeRead.c
+TESTS = $(OUT)/test_profile $(OUT)/test_provider $(OUT)/test_consistency $(OUT)/test_failclosed $(OUT)/test_process $(OUT)/test_router $(OUT)/test_store $(OUT)/test_saferead
+
+.PHONY: test clean
+test: $(TESTS)
+	@for t in $(TESTS); do echo "== $$t"; $$t || exit 1; done
+
+$(OUT)/%: tests/%.c tests/check.h $(SRCS) src/GLProfile.h src/GLProvider.h src/GLRouter.h src/GLProcess.h src/GLStore.h src/GLSafeRead.h
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -Itests -o $@ $< $(SRCS)
+
+clean:
+	rm -rf $(OUT)
