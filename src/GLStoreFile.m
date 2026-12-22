@@ -6,6 +6,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "GLSafeRead.h"
 #include "GLStore.h"
 #include "GLStoreFile.h"
 
@@ -20,15 +21,18 @@ static GLStoreResult read_file(NSString *path, NSData **out, int *err) {
     *out = nil;
     const char *p = path.fileSystemRepresentation;
     if (!p) return GL_STORE_UNREADABLE;
-    int fd = open(p, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0) {
-        if (err) *err = errno;
-        return errno == ENOENT ? GL_STORE_MISS : GL_STORE_UNREADABLE;
+    int fd = -1;
+    long size = 0;
+    int oerr = 0;
+    switch (gl_safe_open_regular(p, GL_STORE_MAX_BYTES, &fd, &size, &oerr)) {
+        case GL_SAFE_OK: break;
+        case GL_SAFE_MISS: if (err) *err = oerr; return GL_STORE_MISS;
+        case GL_SAFE_INVALID: return GL_STORE_INVALID;
+        case GL_SAFE_UNREADABLE:
+        case GL_SAFE_BAD_ARG:
+        default: if (err) *err = oerr; return GL_STORE_UNREADABLE;
     }
-    struct stat st;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) { close(fd); return GL_STORE_INVALID; }
-    if (st.st_size < 0 || st.st_size > GL_STORE_MAX_BYTES) { close(fd); return GL_STORE_INVALID; }
-    size_t want = (size_t)st.st_size, got = 0;
+    size_t want = (size_t)size, got = 0;
     NSMutableData *buf = [NSMutableData dataWithLength:want];
     while (got < want) {
         ssize_t n = read(fd, (char *)buf.mutableBytes + got, want - got);

@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <string.h>
+#include <signal.h>
 #include "GLProfile.h"
 #include "GLStore.h"
 #include "GLStoreFile.h"
@@ -65,7 +66,8 @@ static int map_store_result(GLStoreResult r, int err) {
         case GL_STORE_BAD_ARG: return err_out(EX_REFUSED_, "id_or_argument_invalid");
         case GL_STORE_INVALID: return err_out(EX_REFUSED_, "tuple_or_store_file_invalid");
         case GL_STORE_UNREADABLE:
-            fprintf(stderr, "error=store_io errno=%d\n", err);
+            if (err != 0) fprintf(stderr, "error=store_io errno=%d\n", err);
+            else fputs("error=store_io\n", stderr); /* errno not exposed by GLStoreLookup/ListKeys */
             return EX_RUNTIME_;
         case GL_STORE_MISS:
         default: return EX_OK_;
@@ -122,6 +124,10 @@ static int cmd_probe(int argc, char **argv) {
     modified[PROBE_KEY] = token;
     const char *verdict = "ERROR";
     int restoreOK = 0;
+    /* N5: Ctrl-C/kill must not skip the restore; dispositions are put back after it is verified. */
+    void (*oldInt)(int) = signal(SIGINT, SIG_IGN);
+    void (*oldTerm)(int) = signal(SIGTERM, SIG_IGN);
+    void (*oldHup)(int) = signal(SIGHUP, SIG_IGN);
     @try {
         [crane setContainerSettings:modified forContainerWithIdentifier:active ofApplicationWithIdentifier:appID];
         NSDictionary *back = [crane containerSettingsForContainerWithIdentifier:active ofApplicationWithIdentifier:appID];
@@ -137,6 +143,9 @@ static int cmd_probe(int argc, char **argv) {
     } @catch (id e) {
         restoreOK = 0;
     }
+    signal(SIGINT, oldInt);
+    signal(SIGTERM, oldTerm);
+    signal(SIGHUP, oldHup);
     printf("write_test=%s\n", verdict);
     printf("restore=%s\n", restoreOK ? "ok" : "FAILED");
     if (!restoreOK) return err_out(EX_RUNTIME_, "restore_failed_check_crane_container_settings");

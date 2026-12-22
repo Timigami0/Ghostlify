@@ -71,7 +71,7 @@ Theos checks done (read-only): `/home/claude/theos/vendor/include/libprefs/prefs
 | Rootless install location | `/var/jb/Library/PreferenceLoader/Preferences/` entry plist + bundle (UNVERIFIED) | `/var/jb/Applications/Ghostlify.app` (UNVERIFIED; Theos app template default `/Applications`, application.mk:21) |
 | Prefs storage | plist under `/var/jb/var/mobile/Library/Preferences` (UNVERIFIED) | its own prefs or shared plist; needs write access (UNVERIFIED) |
 | Pros | Native Settings integration; Cephei/Alderis available in Theos vendor (verified present); small footprint | Rich UI (grid, tabs, toasts); app picker possible; independent of Settings |
-| Cons | Settings runs sandboxed/limited; rich grid and tab bar hard to build; app picker awkward (would need AltList or custom list; AltList not in Theos tree) | Needs entitlements, signing with ldid (installed per docs/status.md, entitlement set UNVERIFIED); libSandy/XPC considerations for any Crane access (the current libSandy profile grants only the helper mach lookup, AllowedProcesses `["*"]`, D-006); larger attack surface |
+| Cons | Settings runs sandboxed/limited; rich grid and tab bar hard to build; app picker awkward (would need AltList or custom list; AltList not in Theos tree) | Needs entitlements, signing with ldid (installed per docs/status.md, entitlement set UNVERIFIED); libSandy/XPC considerations for any Crane access (the current libSandy profile grants the helper mach lookup and read access to the Ghostlify plist, AllowedProcesses `["*"]`, D-006, D-012); larger attack surface |
 | Reading Crane data (container list) | Not verified from Settings process | Not verified; may need libSandy plus libCrane (C1 header is local-only) |
 | Fit with the screens above | Home/Config as lists; Device Model card as list with selector | All screens as designed |
 | Proposed (not locked) | Start with PreferenceLoader for the minimal writer (machine, osVersion, Master Enable) (Phase 1 already has the `ghostlifyctl` CLI writer, D-012); companion app only if the grid UI is wanted | Overlord decision |
@@ -99,4 +99,4 @@ Out of scope: DRM/anti-fraud/app-specific bypass or detection circumvention; CLA
 - Nothing in this document is implemented, compiled or tested; no UI code exists.
 - NOT verified: every API surface in 2.5; PreferenceLoader and companion-app paths and entitlements; AltList availability; Crane persistence of unknown keys (D-009); whether Settings can write the prefs paths; libSandy/XPC behaviour from a companion app.
 - NOT verified: hardware specs (RAM, CPU, Storage) for any model; no values are supplied here.
-- Phase 1 status unchanged: on-device behaviour NOT tested (docs/status.md, docs/smoke-test.md).
+- Phase 1 device evidence is a partial, Overlord-reported run (install, some `ghostlifyctl` commands, Opera launch); hook behaviour in apps is NOT tested (docs/status.md, docs/smoke-test.md). Nothing in this UI spec has been run.
