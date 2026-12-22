@@ -19,6 +19,9 @@
 #define GL_STORE_UIMODE_LOCAL "local"
 #define GL_STORE_UIMODE_GLOBAL "global"
 
+/* Optional top-level dict {machine, osVersion}: the profile Global mode applies. No writer yet. */
+#define GL_STORE_GLOBAL_PROFILE_KEY "globalProfile"
+
 typedef enum {
     GL_STORE_HIT = 0,    /* success; for a lookup, *out filled via gl_profile_make */
     GL_STORE_MISS,       /* file or entry absent (not an error) */

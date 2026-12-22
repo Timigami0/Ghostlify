@@ -95,3 +95,12 @@ GLStoreResult GLStoreWriteUIMode(NSString *path, const char *mode, int *errnoOut
         return GL_STORE_INVALID;
     }
 }
+
+GLProviderResult GLStoreApplyUIMode(NSString *path, GLProviderResult own, GLProfile *profile) {
+    @try {
+        return gl_root_apply_mode(path.fileSystemRepresentation, own, profile);
+    } @catch (id e) {
+        if (profile) memset(profile, 0, sizeof *profile);
+        return GL_PROVIDER_ERROR;
+    }
+}

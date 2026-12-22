@@ -3,13 +3,15 @@
 
 #import <Foundation/Foundation.h>
 #include "GLProfile.h"
+#include "GLProvider.h" /* GLProviderResult */
 #include "GLStore.h" /* GLStoreResult */
 
 /*
  * Ghostlify-owned plist store, shared by the tweak (reader) and ghostlifyctl
  * (reader + writer) so the schema lives in one place (D-012).
  * Schema: { version: 1, entries: { "<bundleId>|<containerId>": { machine, osVersion } } }
- * Every failure is fail-closed: no profile is produced.
+ * Optional top-level keys: uiMode, globalProfile { machine, osVersion }.
+ * A failed lookup produces no profile.
  */
 /* <jbroot>/var/mobile/Library/Preferences/com.timigami.ghostlify.plist (libroot, /var/jb on rootless). */
 NSString *GLStorePlistPath(void);
@@ -39,5 +41,11 @@ GLStoreResult GLStoreReadUIMode(NSString *path, int *isGlobal);
  * every other key. Same file rules as GLStoreWrite; creates a missing file.
  */
 GLStoreResult GLStoreWriteUIMode(NSString *path, const char *mode, int *errnoOut);
+
+/*
+ * Applies the UI mode to a container's own resolution (contract: gl_root_apply_mode in
+ * src/GLStoreRoot.h). *profile is zeroed unless the result is GL_PROVIDER_OK.
+ */
+GLProviderResult GLStoreApplyUIMode(NSString *path, GLProviderResult own, GLProfile *profile);
 
 #endif

@@ -19,6 +19,9 @@ extern "C" {
  * Lookup order for an active container: (a) Crane container-settings keys (ASSUMPTION,
  * D-009): "ghostlify.machine", "ghostlify.osVersion"; (b) Ghostlify-owned plist entry
  * "<bundleId>|<containerId>" (src/GLStoreFile.h, D-012). Crane keys, when both present, win.
+ * The result of that lookup is the container's own profile. Only when it is OK, the plist UI
+ * mode is applied (GLStoreApplyUIMode): Global with a globalProfile replaces it, or gives
+ * ERROR if that profile is invalid; Local or an unreadable mode keeps it.
  */
 GLProvider gl_crane_provider(void);
 

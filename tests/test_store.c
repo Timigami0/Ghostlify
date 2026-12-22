@@ -392,6 +392,193 @@ static void test_bad_args_and_perms(void) {
     unlink(p);
 }
 
+/* ---- gl_root_apply_mode: Local/Global routing ---- */
+
+#define MODE_L "<key>uiMode</key><string>local</string>"
+#define SHARED_KEY "<key>globalProfile</key>"
+#define SHARED_DICT(body) SHARED_KEY "<dict>" body "</dict>"
+#define S_MACHINE(v) "<key>machine</key><string>" v "</string>"
+#define S_OS(v) "<key>osVersion</key><string>" v "</string>"
+#define SHARED SHARED_DICT(S_MACHINE("iPhone15,4") S_OS("17.2.1")) /* differs from OWN in every field */
+
+static GLProfile own_p, shared_p;
+
+/* Applies path to a container that resolved `own` with profile own_p. want_p NULL: zeroed. */
+static void apply_is(const char *path, GLProviderResult own, GLProviderResult want, const GLProfile *want_p,
+                     const char *label) {
+    static Snap before;
+    struct stat st;
+    int regular = path && stat(path, &st) == 0 && S_ISREG(st.st_mode) && (st.st_mode & 0400);
+    if (regular) snap(path, &before);
+    GLProfile p = own_p;
+    CHECKM(gl_root_apply_mode(path, own, &p) == want, label);
+    CHECKM(want_p ? memcmp(&p, want_p, sizeof p) == 0 : zeroed(&p), label);
+    if (regular) CHECKM(same_bytes(path, &before), label);
+}
+
+/* A valid v1 file made of the given extra top-level XML. */
+static const char *apply_file(const char *extra) {
+    static char xml[4096];
+    const char *p = path_of("apply.plist");
+    int n = snprintf(xml, sizeof xml, HEAD "<dict>" V1 ONE_ENTRY "%s</dict>" TAIL, extra);
+    if (n < 0 || n >= (int)sizeof xml) { puts("setup: xml too long"); exit(2); }
+    put_text(p, xml);
+    return p;
+}
+
+/* The file cannot be used: a chosen container keeps its own profile, others stay as they were. */
+static void apply_ignores(const char *path, const char *label) {
+    apply_is(path, GL_PROVIDER_OK, GL_PROVIDER_OK, &own_p, label);
+    apply_is(path, GL_PROVIDER_NONE, GL_PROVIDER_NONE, NULL, label);
+    apply_is(path, GL_PROVIDER_ERROR, GL_PROVIDER_ERROR, NULL, label);
+}
+static void ignored_bytes(const void *bytes, size_t n, const char *label) {
+    const char *p = path_of("ignored.plist");
+    put(p, bytes, n);
+    apply_ignores(p, label);
+    unlink(p);
+}
+static void ignored_text(const char *text, const char *label) { ignored_bytes(text, strlen(text), label); }
+
+typedef struct { GLFakeProvider fake; const char *path; } Routed;
+static GLProviderResult routed_resolve(void *ctx, GLProfile *out) {
+    Routed *r = ctx;
+    GLProvider inner = gl_fake_provider(&r->fake);
+    return gl_root_apply_mode(r->path, inner.resolve(inner.ctx, out), out);
+}
+
+static void test_apply_mode(void) {
+    CHECK(strcmp(GL_STORE_GLOBAL_PROFILE_KEY, "globalProfile") == 0);
+    CHECK(gl_profile_make(MACHINE, OS, &own_p) == GL_OK);
+    CHECK(gl_profile_make("iPhone15,4", "17.2.1", &shared_p) == GL_OK);
+    CHECK(strcmp(own_p.marketing, shared_p.marketing) && strcmp(own_p.machine, shared_p.machine) &&
+          strcmp(own_p.model, shared_p.model) && own_p.os_major != shared_p.os_major &&
+          own_p.os_minor != shared_p.os_minor && own_p.os_patch != shared_p.os_patch);
+
+    /* Global + valid shared: chosen containers get it, others are never touched (C3) */
+    const char *p = apply_file(MODE_G SHARED);
+    apply_is(p, GL_PROVIDER_OK, GL_PROVIDER_OK, &shared_p, "global shared, chosen");
+    apply_is(p, GL_PROVIDER_NONE, GL_PROVIDER_NONE, NULL, "global shared, NONE");
+    apply_is(p, GL_PROVIDER_ERROR, GL_PROVIDER_ERROR, NULL, "global shared, ERROR");
+    CHECK(gl_root_apply_mode(p, GL_PROVIDER_OK, NULL) == GL_PROVIDER_ERROR);
+
+    /* not Global: own profile, whatever globalProfile holds */
+    const char *modes[] = { "", MODE_L, "<key>uiMode</key><string>both</string>",
+        "<key>uiMode</key><string>Global</string>", "<key>uiMode</key><string/>", "<key>uiMode</key><true/>",
+        "<key>uiMode</key><integer>1</integer>",
+        "<key>uiMode</key><dict><key>global</key><string>global</string></dict>" };
+    for (size_t i = 0; i < sizeof modes / sizeof *modes; i++) {
+        char extra[1024];
+        snprintf(extra, sizeof extra, "%s" SHARED, modes[i]);
+        apply_is(apply_file(extra), GL_PROVIDER_OK, GL_PROVIDER_OK, &own_p, modes[i]);
+        snprintf(extra, sizeof extra, "%s" SHARED_KEY "<string>x</string>", modes[i]);
+        apply_is(apply_file(extra), GL_PROVIDER_OK, GL_PROVIDER_OK, &own_p, modes[i]);
+    }
+    apply_is(apply_file(MODE_G), GL_PROVIDER_OK, GL_PROVIDER_OK, &own_p, "global, no shared");
+
+    struct { const char *label, *value; } bad[] = {
+        { "not a dict", SHARED_KEY "<string>iPhone15,4</string>" },
+        { "boolean", SHARED_KEY "<false/>" },
+        { "empty dict", SHARED_KEY "<dict/>" },
+        { "machine missing", SHARED_DICT(S_OS("17.2")) },
+        { "osVersion missing", SHARED_DICT(S_MACHINE("iPhone15,4")) },
+        { "machine integer", SHARED_DICT("<key>machine</key><integer>15</integer>" S_OS("17.2")) },
+        { "osVersion real", SHARED_DICT(S_MACHINE("iPhone15,4") "<key>osVersion</key><real>17.2</real>") },
+        { "machine dict", SHARED_DICT("<key>machine</key><dict/>" S_OS("17.2")) },
+        { "unknown machine", SHARED_DICT(S_MACHINE("iPhone99,9") S_OS("17.2")) },
+        { "OS above range", SHARED_DICT(S_MACHINE("iPhone15,4") S_OS("19.0")) },
+        { "OS below device", SHARED_DICT(S_MACHINE("iPhone15,4") S_OS("16.5")) },
+        { "OS not a version", SHARED_DICT(S_MACHINE("iPhone15,4") S_OS("17.x")) },
+        { "long machine", SHARED_DICT(S_MACHINE("iPhone15,4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") S_OS("17.2")) },
+        /* 36 chars: would read as 17.2 if the length were not bounded */
+        { "long osVersion", SHARED_DICT(S_MACHINE("iPhone15,4") S_OS("17.000000000000000000000000000000002")) },
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+        char extra[1024];
+        snprintf(extra, sizeof extra, MODE_G "%s", bad[i].value);
+        p = apply_file(extra);
+        apply_is(p, GL_PROVIDER_OK, GL_PROVIDER_ERROR, NULL, bad[i].label);
+        apply_is(p, GL_PROVIDER_NONE, GL_PROVIDER_NONE, NULL, bad[i].label);
+    }
+
+    /* through the fail-closed resolver, as the tweak uses it */
+    Routed r = { { GL_PROVIDER_OK, own_p, 0 }, apply_file(MODE_G SHARED) };
+    GLProvider prov = { &r, routed_resolve };
+    GLProfile out;
+    CHECK(gl_resolve_checked(&prov, &out) == GL_USE_PROFILE && memcmp(&out, &shared_p, sizeof out) == 0);
+    r.path = apply_file(MODE_G SHARED_KEY "<dict/>");
+    CHECK(gl_resolve_checked(&prov, &out) == GL_PASSTHROUGH && zeroed(&out));
+    r.path = apply_file(MODE_G SHARED);
+    r.fake.result = GL_PROVIDER_ERROR;
+    CHECK(gl_resolve_checked(&prov, &out) == GL_PASSTHROUGH && zeroed(&out));
+    r.fake.result = GL_PROVIDER_NONE;
+    CHECK(gl_resolve_checked(&prov, &out) == GL_PASSTHROUGH && zeroed(&out));
+    CHECK(r.fake.calls == 4);
+    unlink(path_of("apply.plist"));
+
+    /* writers keep globalProfile */
+    p = apply_file(SHARED);
+    CFDictionaryRef a = load(p);
+    CHECK(set_entry(p, "com.b", "c2") == GL_STORE_HIT && gl_root_write_mode(p, "global", NULL) == GL_STORE_HIT);
+    CHECK(clear_entry(p, "com.b", "c2") == GL_STORE_HIT && clear_entry(p, "com.a", "c1") == GL_STORE_HIT);
+    CFDictionaryRef b = load(p);
+    CFStringRef k = CFStringCreateWithCString(kCFAllocatorDefault, "globalProfile", kCFStringEncodingUTF8);
+    CHECK(a && b && CFDictionaryGetValue(b, k) && CFEqual(CFDictionaryGetValue(a, k), CFDictionaryGetValue(b, k)));
+    apply_is(p, GL_PROVIDER_OK, GL_PROVIDER_OK, &shared_p, "after writes");
+    CFRelease(k);
+    if (a) CFRelease(a);
+    if (b) CFRelease(b);
+    unlink(p);
+
+    /* file missing or unusable */
+    apply_ignores(path_of("absent.plist"), "missing");
+    apply_ignores(NULL, "NULL path");
+    ignored_bytes("\x00\xff\x13garbage<<", 12, "garbage");
+    ignored_bytes("", 0, "empty");
+    ignored_text(HEAD "<dict>" V1 ONE_ENTRY MODE_G SHARED, "truncated");
+    ignored_text(ROOT("<key>version</key><integer>2</integer>" ONE_ENTRY MODE_G SHARED), "version 2");
+    ignored_text(ROOT(ONE_ENTRY MODE_G SHARED), "version missing");
+    ignored_text(ROOT(V1 MODE_G SHARED), "entries missing");
+
+    static char big[GL_STORE_MAX_BYTES + 2];
+    static const char valid[] = ROOT(V1 ONE_ENTRY MODE_G SHARED);
+    memset(big, ' ', sizeof big);
+    memcpy(big, valid, strlen(valid));
+    ignored_bytes(big, GL_STORE_MAX_BYTES + 1, "oversize");
+
+    const char *target = path_of("target.plist"), *link = path_of("link.plist");
+    put_text(target, valid);
+    CHECK(symlink(target, link) == 0);
+    apply_ignores(link, "symlink");
+    unlink(link);
+    unlink(target);
+
+    const char *d = path_of("adir");
+    CHECK(mkdir(d, 0700) == 0);
+    apply_ignores(d, "directory");
+    CHECK(rmdir(d) == 0);
+
+    const char *f = path_of("fifo");
+    CHECK(mkfifo(f, 0600) == 0);
+    alarm(5); /* a blocking open would hang */
+    apply_ignores(f, "fifo");
+    alarm(0);
+    unlink(f);
+
+    if (geteuid() == 0) {
+        puts("NOTE: running as root, chmod 000 apply-mode case SKIPPED");
+    } else {
+        const char *l = path_of("locked.plist");
+        static Snap before;
+        put_text(l, valid);
+        snap(l, &before);
+        CHECK(chmod(l, 0) == 0);
+        apply_ignores(l, "chmod 000");
+        CHECK(chmod(l, 0600) == 0 && same_bytes(l, &before));
+        unlink(l);
+    }
+}
+
 static void test_root(void) {
     snprintf(dir, sizeof dir, "%s/glstore.XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
     if (!mkdtemp(dir)) { puts("mkdtemp failed"); exit(2); }
@@ -405,6 +592,7 @@ static void test_root(void) {
     test_refusals();
     test_grow_past_limit();
     test_bad_args_and_perms();
+    test_apply_mode();
     CHECK(gls_live == 0);   /* stand-in: every Create has a matching Release */
     CHECK(gls_misuse == 0); /* no over-release, use after release or immutable mutation */
     CHECK(rmdir(dir) == 0); /* nothing left behind */

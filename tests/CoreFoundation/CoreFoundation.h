@@ -116,6 +116,19 @@ static inline CFStringRef CFStringCreateWithCString(CFAllocatorRef a, const char
     return gls_string(s, strlen(s));
 }
 
+/* Like Apple's: false unless the string and its NUL fit; the buffer is then unspecified.
+ * The bytes are not checked as UTF-8 here. */
+static inline Boolean CFStringGetCString(CFStringRef s, char *buf, CFIndex size, int enc) {
+    const gls_obj *o = gls_use(s);
+    if (enc != kCFStringEncodingUTF8 || size <= 0) return 0;
+    if (o->len + 1 > (size_t)size) {
+        memcpy(buf, o->bytes, (size_t)size); /* truncated, unterminated: must not be used */
+        return 0;
+    }
+    memcpy(buf, o->bytes, o->len + 1);
+    return 1;
+}
+
 /* Constant strings: interned by content, never released. */
 static inline CFStringRef gls_cfstr(const char *s) {
     static gls_obj *table[32];

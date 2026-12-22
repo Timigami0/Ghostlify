@@ -1,6 +1,6 @@
 # Phase 2 UI spec (T7)
 
-Status: Phase 2 spec. Only the CARD-001 Home mode placeholder (`prefs/`) exists: compiled only, NOT run on a device (store logic host-tested since CARD-002, section 6). UI-only: tx hashes: none, UI only.
+Status: Phase 2 spec. The only UI is the CARD-001 Home mode control (`prefs/`). Since CARD-003 the tweak reads the mode (section 3.1); that routing is host-tested and compiled, NOT run on a device (section 6). UI-only: tx hashes: none, UI only.
 Document state: T7 ACCEPTED (Checker, read-only) before the CARD-001 edits; those edits are not part of that verdict. T7 added no code, no Phase 1 change, no T4 expansion. Every API, path and entitlement below is UNVERIFIED unless a repo or Theos file is cited.
 
 ## 1. Scope and constraints
@@ -19,7 +19,7 @@ Status for every module in 2.x: Phase 2 candidate, not in Phase 1 spoof surface 
 | Fields / controls | Mode switch Local vs Global; short tutorial (first-run text); Preferred Country picker; Misc entry |
 | Validation | Mode is a two-value enum; Preferred Country must come from a fixed list (no free text) |
 | Read-only | Tutorial text; current mode label |
-| Note | "Global" must not imply per-app targeting (see 2.2 and 2.3) |
+| Note | "Global" must not imply per-app targeting (see 2.2 and 2.3). Global means one shared profile for the chosen Crane containers only (section 3.1) |
 
 ### 2.2 App Picker
 | Item | Detail |
@@ -38,7 +38,7 @@ Tension with C3: a checkmark grid reads like a per-app target list, which C3 for
 | Action semantics (proposed) | Formulate = assemble a candidate profile from selections; Generate = run the validators and show the resolved tuple; Apply = write validated values and show a toast confirmation. Apply is disabled while any validator fails |
 | Validation | Apply requires a container selected and a validated tuple; toast text states what was written, never claims the app is spoofed (not testable from the UI) |
 | Read-only | Resolved tuple preview after Generate |
-| Note | "Global: Choose" must still resolve to chosen Crane containers (C3), not to all apps |
+| Note | "Global: Choose" must still resolve to chosen Crane containers (C3), not to all apps (rule in section 3.1) |
 
 ### 2.4 Device Model card
 | Item | Detail |
@@ -81,11 +81,38 @@ PreferenceLoader bundle chosen for the minimal shell. Proposed under CARD-001, c
 
 What exists: `prefs/` (bundle `GhostlifyPrefs`) with one Home screen holding a Local/Global control, stored as the top-level string `uiMode` (`local` or `global`, default `local`) in the Ghostlify plist; schema version stays 1. Tutorial, Preferred Country and Misc are not built.
 
+Mode routing (CARD-003, `gl_root_apply_mode` in `src/GLStoreRoot.h`). A container is "chosen" only if it already has its own valid Ghostlify profile (Crane keys, else plist entry). Global never affects any other container (C3).
+
+| Case | Result for a chosen container |
+|---|---|
+| `uiMode` is `local`, missing or unknown, or the file is missing, unreadable or not valid v1 | its own profile |
+| `global` and a valid `globalProfile` | the shared profile |
+| `global` and no `globalProfile` | its own profile |
+| `global` and a `globalProfile` that is malformed or rejected by `gl_profile_make` | error: passthrough, no spoofing, log event `shared_invalid` |
+
+A container without its own valid profile gets the same result as before (none or error); the shared profile is never applied to it.
+
+`globalProfile` is an optional top-level key (schema version stays 1): a dict with the strings `machine` and `osVersion`. It has NO writer yet: neither `ghostlifyctl` nor Settings creates or edits it. Existing writers keep it. Example:
+
+```xml
+<key>uiMode</key>
+<string>global</string>
+<key>globalProfile</key>
+<dict>
+    <key>machine</key>
+    <string>iPhone14,2</string>
+    <key>osVersion</key>
+    <string>16.5</string>
+</dict>
+```
+
+The profile is resolved once per process, so a mode or profile change applies at the next launch of the app.
+
 Limits:
-1. `uiMode` is read by nothing in the tweak. The choice has no effect on any app.
-2. Fixed in CARD-002: `ghostlifyctl set/clear` writes keep `uiMode` and other top-level keys (`src/GLStoreRoot.h`). Host-tested against a CoreFoundation stand-in (`tests/CoreFoundation/`), not on a device. An OLDER installed `ghostlifyctl` still drops `uiMode`.
+1. The footer text in `prefs/Resources/Root.plist` ("placeholder and has no effect on any app yet") is outdated once a `globalProfile` exists. It must be changed in a later card; `prefs/` was out of scope for CARD-003.
+2. Fixed in CARD-002: `ghostlifyctl set/clear` writes keep `uiMode` and other top-level keys (`src/GLStoreRoot.h`). Host-tested against a CoreFoundation stand-in (`tests/CoreFoundation/`); device result in section 6. An OLDER installed `ghostlifyctl` still drops `uiMode`.
 3. UI and CLI writes are unlocked read-modify-write (N4): a simultaneous write can lose one update, INCLUDING profile entries.
-4. Whether the Settings process can read or write this path on Dopamine is NOT tested.
+4. Settings access to this path: only the Overlord-reported result in section 6.
 5. `control` has no Depends on PreferenceLoader because its package id on this device is UNVERIFIED (D-008 rule). Without PreferenceLoader the entry does not appear.
 
 ## Excluded (not in backlog)
@@ -108,7 +135,9 @@ Out of scope: DRM/anti-fraud/app-specific bypass or detection circumvention; CLA
 8. Do Apple system apps stay skipped (D-010) in the UI too?
 
 ## 6. NOT tested / NOT built
-- Only the CARD-001 Home mode placeholder (section 3.1) is implemented. It is compiled only, NOT run on a device. The plist read/write and preservation logic (`src/GLStoreRoot.h`, CARD-002) has host tests against a CoreFoundation stand-in (`tests/test_store.c`); the ObjC wrappers and the Settings controller have no test. Nothing else in this document is implemented.
-- NOT verified: every API surface in 2.5; PreferenceLoader and companion-app paths and entitlements; AltList availability; Crane persistence of unknown keys (D-009); whether Settings can write the prefs paths; libSandy/XPC behaviour from a companion app.
+- Only the CARD-001 Home mode control and the CARD-003 mode routing (section 3.1) are implemented. The plist read/write, preservation and routing logic (`src/GLStoreRoot.h`) has host tests against a CoreFoundation stand-in (`tests/test_store.c`); the ObjC wrappers, `src/GLCraneProvider.m` and the Settings controller have no test. Nothing else in this document is implemented.
+- CARD-002 device results, Overlord-reported, not independently verified: Settings kept Global after force-closing Settings; the plist held `uiMode=global`, version 1 and the `com.opera.OperaTouch|DEFAULT` entry (`iPhone14,2`, `16.5`); `ghostlifyctl set com.opera.OperaTouch --active iPhone14,2 16.5` returned `result=set` and kept `uiMode=global`.
+- CARD-003 mode routing is NOT run on a device.
+- NOT verified: every API surface in 2.5; PreferenceLoader and companion-app paths and entitlements; AltList availability; Crane persistence of unknown keys (D-009); Settings access to the prefs paths beyond the reported result above; libSandy/XPC behaviour from a companion app.
 - NOT verified: hardware specs (RAM, CPU, Storage) for any model; no values are supplied here.
-- Phase 1 device evidence is a partial, Overlord-reported run (install, some `ghostlifyctl` commands, Opera launch); hook behaviour in apps is NOT tested (docs/status.md, docs/smoke-test.md). No UI from this spec has been run.
+- Phase 1 device evidence is a partial, Overlord-reported run (install, some `ghostlifyctl` commands, Opera launch); hook behaviour in apps is NOT tested (docs/status.md, docs/smoke-test.md).

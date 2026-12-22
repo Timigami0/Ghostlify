@@ -1,6 +1,7 @@
 CC ?= cc
 CFLAGS = -std=c11 -Wall -Wextra -Werror -O0 -Isrc
 OUT = build-host
+HDRS = $(wildcard src/*.h tests/*.h tests/CoreFoundation/*.h)
 SRCS = src/GLProfile.c src/GLProvider.c src/GLProviderFake.c src/GLRouter.c src/GLProcess.c src/GLStore.c src/GLSafeRead.c
 TESTS = $(OUT)/test_profile $(OUT)/test_provider $(OUT)/test_consistency $(OUT)/test_failclosed $(OUT)/test_process $(OUT)/test_router $(OUT)/test_store $(OUT)/test_saferead
 
@@ -8,7 +9,7 @@ TESTS = $(OUT)/test_profile $(OUT)/test_provider $(OUT)/test_consistency $(OUT)/
 test: $(TESTS)
 	@for t in $(TESTS); do echo "== $$t"; $$t || exit 1; done
 
-$(OUT)/%: tests/%.c tests/check.h $(SRCS) src/GLProfile.h src/GLProvider.h src/GLRouter.h src/GLProcess.h src/GLStore.h src/GLSafeRead.h
+$(OUT)/%: tests/%.c $(SRCS) $(HDRS)
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -Itests -o $@ $< $(SRCS)
 

@@ -3,7 +3,7 @@
 
 /*
  * PRIVATE header: load, check and atomically rewrite the root dictionary of the store
- * plist. Plain C on the CoreFoundation C API (no Objective-C, no Foundation).
+ * plist, and apply its UI mode to a resolved profile. Plain C on the CoreFoundation C API (no Objective-C, no Foundation).
  * Include it ONLY from src/GLStoreFile.m and tests/test_store.c. The functions are
  * `static` in a header on purpose: the device and host makefiles stay unchanged, and the
  * host test compiles this same code against the stand-in in tests/CoreFoundation/.
@@ -20,10 +20,12 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "GLProvider.h" /* GLProviderResult */
 #include "GLSafeRead.h"
 #include "GLStore.h"
 
 #define GL_ROOT_TMP_NAME ".com.timigami.ghostlify.tmp.XXXXXX"
+#define GL_ROOT_OSVERSION_LEN 32 /* gl_parse_version accepts at most 31 chars */
 
 /*
  * Bounded read of a regular file (no symlink on the last component), parse and v1 shape
@@ -196,6 +198,12 @@ static inline GLStoreResult gl_root_write_entry(const char *path, const char *bu
     return r;
 }
 
+/* 1 only if uiMode is exactly the global value. */
+static inline int gl_root_is_global(CFDictionaryRef root) {
+    CFTypeRef v = CFDictionaryGetValue(root, CFSTR(GL_STORE_UIMODE_KEY));
+    return v && CFEqual(v, CFSTR(GL_STORE_UIMODE_GLOBAL));
+}
+
 /*
  * *isGlobal is 1 only if the file is valid v1 and uiMode is exactly the global value.
  * Returns the load result (HIT also when the key is absent).
@@ -205,8 +213,7 @@ static inline GLStoreResult gl_root_read_mode(const char *path, int *isGlobal) {
     CFDictionaryRef root = NULL;
     GLStoreResult r = gl_root_load(path, &root, NULL);
     if (r != GL_STORE_HIT) return r;
-    CFTypeRef v = CFDictionaryGetValue(root, CFSTR(GL_STORE_UIMODE_KEY));
-    *isGlobal = v && CFEqual(v, CFSTR(GL_STORE_UIMODE_GLOBAL));
+    *isGlobal = gl_root_is_global(root);
     CFRelease(root);
     return GL_STORE_HIT;
 }
@@ -232,6 +239,55 @@ static inline GLStoreResult gl_root_write_mode(const char *path, const char *mod
         CFRelease(value);
     }
     CFRelease(next);
+    return r;
+}
+
+/* 1 only if d[key] is a string that fits buf (NUL included) as UTF-8. */
+static inline int gl_root_string(CFDictionaryRef d, CFStringRef key, char *buf, CFIndex size) {
+    CFTypeRef v = CFDictionaryGetValue(d, key);
+    return v && CFGetTypeID(v) == CFStringGetTypeID() &&
+           CFStringGetCString((CFStringRef)v, buf, size, kCFStringEncodingUTF8);
+}
+
+/* The stored shared profile. *out is written only on success (return 1). */
+static inline int gl_root_shared_profile(CFTypeRef shared, GLProfile *out) {
+    char machine[GL_MACHINE_LEN], os[GL_ROOT_OSVERSION_LEN];
+    GLProfile p;
+    if (CFGetTypeID(shared) != CFDictionaryGetTypeID() ||
+        !gl_root_string((CFDictionaryRef)shared, CFSTR("machine"), machine, sizeof machine) ||
+        !gl_root_string((CFDictionaryRef)shared, CFSTR("osVersion"), os, sizeof os) ||
+        gl_profile_make(machine, os, &p) != GL_OK)
+        return 0;
+    *out = p;
+    return 1;
+}
+
+/*
+ * Applies the UI mode to a container's own resolution. own: what the container resolved to by
+ * itself; *p: that profile on entry, the profile to use on return, zeroed unless the result
+ * is GL_PROVIDER_OK.
+ * A container is "chosen" only if own is OK. Any other own result is returned unchanged and
+ * the file is not read, so Global never reaches a container without its own profile (C3).
+ * For a chosen container: Global plus a valid globalProfile gives the shared profile; Global
+ * plus a malformed or rejected one gives ERROR; everything else (Local, missing or unknown
+ * mode, no globalProfile, file missing, unreadable or not valid v1) keeps the own profile.
+ */
+static inline GLProviderResult gl_root_apply_mode(const char *path, GLProviderResult own, GLProfile *p) {
+    if (!p) return GL_PROVIDER_ERROR;
+    if (own != GL_PROVIDER_OK) {
+        memset(p, 0, sizeof *p);
+        return own;
+    }
+    CFDictionaryRef root = NULL;
+    if (gl_root_load(path, &root, NULL) != GL_STORE_HIT) return own;
+    CFTypeRef shared = gl_root_is_global(root)
+        ? CFDictionaryGetValue(root, CFSTR(GL_STORE_GLOBAL_PROFILE_KEY)) : NULL;
+    GLProviderResult r = own;
+    if (shared && !gl_root_shared_profile(shared, p)) {
+        memset(p, 0, sizeof *p);
+        r = GL_PROVIDER_ERROR;
+    }
+    CFRelease(root);
     return r;
 }
 
