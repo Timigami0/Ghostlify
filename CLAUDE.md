@@ -33,3 +33,7 @@ Ghostlify is a jailbreak tweak for personal iPhone 8 (arm64) customization.
 
 ## Docs
 `docs/status.md`, `decisions.md`, `plan.md`, `requirements.md`, `architecture.md`.
+
+## Workflow
+- Task loop: follow `.claude/skills/agentic-workflow-skill/SKILL.md` (bounded cards, PASS/FAIL/BLOCKED verifier).
+- Gate: run `./scripts/check.sh` before every commit and PR; a non-zero exit means stop.
