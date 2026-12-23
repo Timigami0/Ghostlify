@@ -5,8 +5,9 @@
 
 /*
  * The Home screen mode: one extra top-level string key "uiMode" next to "version" and
- * "entries" in the Ghostlify plist. The tweak does not read it. Schema stays version 1
- * because the entry reader ignores unknown top-level keys.
+ * "entries" in the Ghostlify plist. The tweak reads it when it resolves a profile
+ * (gl_root_apply_mode in src/GLStoreRoot.h). Schema stays version 1 because the entry reader
+ * ignores unknown top-level keys.
  */
 extern NSString * const GLUIModeKey;    /* @"uiMode" */
 extern NSString * const GLUIModeLocal;  /* @"local" */

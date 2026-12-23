@@ -1,6 +1,6 @@
 # Phase 2 UI spec (T7)
 
-Status: Phase 2 spec. The only UI is the CARD-001 Home mode control (`prefs/`). Since CARD-003 the tweak reads the mode (section 3.1); that routing is host-tested and compiled, NOT run on a device (section 6). UI-only: tx hashes: none, UI only.
+Status: Phase 2 spec. The UI built so far (`prefs/`) is the CARD-001 Home mode control and the CARD-005 "Shared profile" section (sections 2.4 and 3.1). Since CARD-003 the tweak reads the mode. The CARD-005 build is NOT run on a device (section 6). tx hashes: none, UI only.
 Document state: T7 ACCEPTED (Checker, read-only) before the CARD-001 edits; those edits are not part of that verdict. T7 added no code, no Phase 1 change, no T4 expansion. Every API, path and entitlement below is UNVERIFIED unless a repo or Theos file is cited.
 
 ## 1. Scope and constraints
@@ -50,6 +50,18 @@ Tension with C3: a checkmark grid reads like a per-app target list, which C3 for
 | RAM / CPU / Storage | Phase 2 candidate, needs spoof-surface decision. They are NOT in the Phase 1 spoof surface, no verified data exists in the repo, and they would be new unverified leak and consistency surfaces (real values would contradict displayed ones). Do not promise. Read-only chips may show only values from a verified table, or be omitted |
 | Phase 1 link | Only machine and OS version map to Phase 1 hooks (MGCopyAnswer, uname, sysctlbyname, UIDevice systemVersion, NSProcessInfo) and to the D-009 keys |
 
+Built (CARD-005, first slice, for the shared profile only; NOT run on a device): a "Shared profile" section under Mode in Settings.
+
+| Row | Behaviour |
+|---|---|
+| Saved | read-only: the stored profile (for example "iPhone 15, iOS 17.2.1"), "None", "Invalid" (file or value not valid) or "Cannot read" |
+| Device | list built from `gl_devices[]` at runtime (marketing names; stores hw.machine) |
+| iOS version | free text |
+| Save shared profile | commits the typed text, validates with `gl_profile_make`, then writes `globalProfile`. A rejection names the reason (no device, not a version, or the device's allowed majors: its table range within 15..18), writes nothing and keeps the input |
+| Remove shared profile | removes `globalProfile` whatever it holds; a missing key is not an error |
+
+Device and version are a draft in memory until Save; it starts from the stored profile if valid, else empty. Not built: per-container profiles, custom name, board id and marketing chips, the OS Version chip, RAM, CPU, Storage.
+
 ### 2.5 Backlog modules (each: Phase 2 candidate)
 | Module | Controls | API surface needed (UNVERIFIED) | Consistency / ownership notes | Privacy / safety concern |
 |---|---|---|---|---|
@@ -79,7 +91,7 @@ Theos checks done (read-only): `/home/claude/theos/vendor/include/libprefs/prefs
 ### 3.1 Decision note (CARD-001)
 PreferenceLoader bundle chosen for the minimal shell. Proposed under CARD-001, confirmed by the Overlord with CARD-002. Reasons, from the table above: native Settings integration, small footprint, and no app entitlements or signing set to work out. The companion app is deferred until the grid UI is wanted.
 
-What exists: `prefs/` (bundle `GhostlifyPrefs`) with one Home screen holding a Local/Global control, stored as the top-level string `uiMode` (`local` or `global`, default `local`) in the Ghostlify plist; schema version stays 1. Tutorial, Preferred Country and Misc are not built.
+What exists: `prefs/` (bundle `GhostlifyPrefs`) with one Home screen holding a Local/Global control, stored as the top-level string `uiMode` (`local` or `global`, default `local`) in the Ghostlify plist; schema version stays 1. CARD-005 added the "Shared profile" section below it (section 2.4). Tutorial, Preferred Country and Misc are not built.
 
 Mode routing (CARD-003, `gl_root_apply_mode` in `src/GLStoreRoot.h`). A container is "chosen" only if it already has its own valid Ghostlify profile (Crane keys, else plist entry). Global never affects any other container (C3).
 
@@ -92,7 +104,7 @@ Mode routing (CARD-003, `gl_root_apply_mode` in `src/GLStoreRoot.h`). A containe
 
 A container without its own valid profile gets the same result as before (none or error); the shared profile is never applied to it.
 
-`globalProfile` is an optional top-level key (schema version stays 1): a dict with the strings `machine` and `osVersion`. Its writer is `ghostlifyctl` (CARD-004); Settings does not create or edit it. The per-container and mode writers keep it, and these commands keep `uiMode`, `entries` and unknown top-level keys.
+`globalProfile` is an optional top-level key (schema version stays 1): a dict with the strings `machine` and `osVersion`. Its writers are `ghostlifyctl` (CARD-004) and the Settings "Shared profile" section (CARD-005), both through `gl_root_write_global`. The per-container and mode writers keep it, and these commands keep `uiMode`, `entries` and unknown top-level keys.
 
 | Command | Output (exit 0) | Effect |
 |---|---|---|
@@ -119,7 +131,7 @@ Example:
 The profile is resolved once per process, so a mode or profile change applies at the next launch of the app.
 
 Limits:
-1. Resolved in CARD-004: the footer text in `prefs/Resources/Root.plist` now describes Local, Global and `ghostlifyctl set --global` (not viewed on a device).
+1. The footer texts in `prefs/Resources/Root.plist` describe Local, Global and the shared profile (CARD-005 wording not viewed on a device).
 2. Fixed in CARD-002: `ghostlifyctl set/clear` writes keep `uiMode` and other top-level keys (`src/GLStoreRoot.h`). Host-tested against a CoreFoundation stand-in (`tests/CoreFoundation/`); device result in section 6. An OLDER installed `ghostlifyctl` still drops `uiMode`.
 3. UI and CLI writes are unlocked read-modify-write (N4): a simultaneous write can lose one update, INCLUDING profile entries.
 4. Settings access to this path: only the Overlord-reported result in section 6.
@@ -145,10 +157,13 @@ Out of scope: DRM/anti-fraud/app-specific bypass or detection circumvention; CLA
 8. Do Apple system apps stay skipped (D-010) in the UI too?
 
 ## 6. NOT tested / NOT built
-- Only the CARD-001 Home mode control, the CARD-003 mode routing and the CARD-004 `globalProfile` commands (section 3.1) are implemented. The plist read/write, preservation and routing logic (`src/GLStoreRoot.h`) has host tests against a CoreFoundation stand-in (`tests/test_store.c`), as has the `--global` command logic (`src/GLCtlGlobal.h`); `tools/ghostlifyctl/main.m`, the ObjC wrappers, `src/GLCraneProvider.m` and the Settings controller have no test. Nothing else in this document is implemented.
+- Only the CARD-001 Home mode control, the CARD-003 mode routing, the CARD-004 `globalProfile` commands (section 3.1) and the CARD-005 Settings section (section 2.4) are implemented. The plist read/write, preservation and routing logic (`src/GLStoreRoot.h`) has host tests against a CoreFoundation stand-in (`tests/test_store.c`), as have the `--global` command logic (`src/GLCtlGlobal.h`) and the Settings decisions (`src/GLSharedUI.h`); `tools/ghostlifyctl/main.m`, the ObjC wrappers, `src/GLCraneProvider.m`, the Settings controller and `Root.plist` have no test. Nothing else in this document is implemented.
 - CARD-002 device results, Overlord-reported, not independently verified: Settings kept Global after force-closing Settings; the plist held `uiMode=global`, version 1 and the `com.opera.OperaTouch|DEFAULT` entry (`iPhone14,2`, `16.5`); `ghostlifyctl set com.opera.OperaTouch --active iPhone14,2 16.5` returned `result=set` and kept `uiMode=global`.
-- CARD-003 mode routing is NOT run on a device.
-- The CARD-004 build (`--global` commands and new footer text) is NOT run on a device.
+- CARD-004 device results, Overlord-reported, not independently verified: Settings showed Mode on Global and the updated Local/Global text displayed cleanly; `ghostlifyctl set --global iPhone15,4 17.2.1` returned `result=set`; `get --global` returned `found=yes`, `machine=iPhone15,4`, `marketing=iPhone 15`, `model=D37AP`, `os_version=17.2.1`; `clear --global` returned `result=cleared`; Opera Touch showed iOS 16.7 on a browser-information website BEFORE the shared profile was set.
+- That page result does not show spoofing. The container's own profile was last reported as `iPhone14,2` / `16.5`, so the page did not show it either. The cause is NOT established (it may be how the browser builds its user agent, or hooks not taking effect). In-app spoofing remains unconfirmed and needs a check with a device-info app.
+- CARD-003 mode routing is NOT confirmed in any app on a device.
+- The CARD-005 build (Settings "Shared profile" section and new footer texts) is NOT run on a device.
+- NOT verified: the Preferences behaviour CARD-005 relies on (`valuesDataSource` / `titlesDataSource` in `Root.plist`, `PSListItemsController` calling the setter, end-editing committing the text field, the draft surviving the return from the list).
 - NOT verified: every API surface in 2.5; PreferenceLoader and companion-app paths and entitlements; AltList availability; Crane persistence of unknown keys (D-009); Settings access to the prefs paths beyond the reported result above; libSandy/XPC behaviour from a companion app.
 - NOT verified: hardware specs (RAM, CPU, Storage) for any model; no values are supplied here.
 - Phase 1 device evidence is a partial, Overlord-reported run (install, some `ghostlifyctl` commands, Opera launch); hook behaviour in apps is NOT tested (docs/status.md, docs/smoke-test.md).

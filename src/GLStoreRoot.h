@@ -4,7 +4,8 @@
 /*
  * PRIVATE header: load, check and atomically rewrite the root dictionary of the store
  * plist, and apply its UI mode to a resolved profile. Plain C on the CoreFoundation C API (no Objective-C, no Foundation).
- * Include it ONLY from src/GLStoreFile.m, src/GLCtlGlobal.h and tests/test_store.c. The functions are
+ * Include it ONLY from src/GLStoreFile.m, src/GLCtlGlobal.h, src/GLSharedUI.h and
+ * tests/test_store.c. The functions are
  * `static` in a header on purpose: the device and host makefiles stay unchanged, and the
  * host test compiles this same code against the stand-in in tests/CoreFoundation/.
  *

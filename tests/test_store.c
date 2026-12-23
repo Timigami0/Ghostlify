@@ -9,6 +9,7 @@
 #include "GLStore.h"
 #include "GLStoreRoot.h" /* private core, on the test stand-in tests/CoreFoundation/ */
 #include "GLCtlGlobal.h"
+#include "GLSharedUI.h"
 
 /* CHECK with a case label, for checks inside shared helpers. */
 #define CHECKM(c, label) do { if (c) g_pass++; else { g_fail++; \
@@ -850,6 +851,247 @@ static void test_ctl_routing(void) {
     unlink(p);
 }
 
+/* ---- GLSharedUI.h: the "Shared profile" section of Settings ---- */
+
+#define LEN(s) (s), ((s) ? strlen(s) : 0)
+
+static GLSharedResult ui_save(const char *path, const char *machine, const char *os) {
+    return gl_shared_save(path, LEN(machine), LEN(os));
+}
+
+static void stored_is(const char *path, const char *want, const char *label) {
+    char t[GL_SHARED_TEXT_LEN];
+    memset(t, 'x', sizeof t);
+    gl_shared_stored_text(path, t, sizeof t);
+    CHECKM(strcmp(t, want) == 0, label);
+}
+
+static void draft_is(const char *path, const char *machine, const char *os, const char *label) {
+    char m[GL_MACHINE_LEN], v[GL_ROOT_OSVERSION_LEN];
+    memset(m, 'x', sizeof m);
+    memset(v, 'x', sizeof v);
+    gl_shared_draft(path, m, v);
+    CHECKM(strcmp(m, machine) == 0 && strcmp(v, os) == 0, label);
+}
+
+static void reason_is(GLSharedResult r, const char *machine, const char *want) {
+    char t[GL_SHARED_TEXT_LEN];
+    gl_shared_reason_text(r, machine, t, sizeof t);
+    CHECKM(strcmp(t, want) == 0, want);
+}
+
+static void test_shared_range(void) {
+    int lo, hi;
+    for (int i = 0; i < gl_device_count; i++) {
+        const GLDevice *d = &gl_devices[i];
+        int first = 0, last = 0;
+        for (int maj = 1; maj <= 40; maj++) {
+            char v[16];
+            GLProfile p;
+            snprintf(v, sizeof v, "%d.0", maj);
+            if (gl_profile_make(d->machine, v, &p) != GL_OK) continue;
+            if (!first) first = maj;
+            last = maj;
+        }
+        CHECKM(gl_shared_os_range(d->machine, &lo, &hi) == 1 && lo == first && hi == last, d->machine);
+    }
+    /* literal rows: below the spoof floor, inside it, and newer than it */
+    CHECK(gl_shared_os_range("iPhone10,3", &lo, &hi) && lo == 15 && hi == 16);
+    CHECK(gl_shared_os_range("iPhone11,2", &lo, &hi) && lo == 15 && hi == 18);
+    CHECK(gl_shared_os_range("iPhone15,4", &lo, &hi) && lo == 17 && hi == 18);
+    const char *unknown[] = { NULL, "", "iPhone99,9", "iPhone15,4 " };
+    for (size_t i = 0; i < sizeof unknown / sizeof *unknown; i++) {
+        lo = hi = SENTINEL;
+        CHECK(gl_shared_os_range(unknown[i], &lo, &hi) == 0 && lo == 0 && hi == 0);
+    }
+}
+
+static void test_shared_reasons(void) {
+    /* major 0: not a version */
+    static const struct { const char *v; int major; } versions[] = {
+        { "14.0", 14 }, { "14.8.1", 14 }, { "15", 15 }, { "15.4", 15 }, { "16.0", 16 }, { "16.5.1", 16 },
+        { "17.0", 17 }, { "17.2.1", 17 }, { "18", 18 }, { "18.9999.9999", 18 }, { "19.0", 19 },
+        { "", 0 }, { "17.", 0 }, { ".17", 0 }, { "17..2", 0 }, { "17,2", 0 }, { "17.2.1.0", 0 },
+        { " 17.2", 0 }, { "17.2 ", 0 }, { "17 .2", 0 }, { "17.x", 0 }, { "-17.2", 0 }, { "+17", 0 },
+        { "17.10000", 0 }, { "iOS 17", 0 }, { "\xd9\xa1\xd9\xa7", 0 }, { "\xef\xbc\x91\xef\xbc\x97", 0 },
+        { "17.\xff", 0 }, { "17.000000000000000000000000000000002", 0 },
+    };
+    for (int i = 0; i < gl_device_count; i++) {
+        const GLDevice *d = &gl_devices[i];
+        for (size_t j = 0; j < sizeof versions / sizeof *versions; j++) {
+            int maj = versions[j].major;
+            GLSharedResult want = !maj ? GL_SHARED_BAD_FORMAT
+                : (maj >= GL_SPOOF_OS_MIN && maj <= GL_SPOOF_OS_MAX && maj >= d->min_ios_major &&
+                   maj <= d->max_ios_major) ? GL_SHARED_OK : GL_SHARED_BAD_RANGE;
+            GLSharedResult got = gl_shared_check(LEN(d->machine), LEN(versions[j].v));
+            GLProfile p;
+            CHECKM(got == want, versions[j].v);
+            CHECKM((got == GL_SHARED_OK) == (gl_profile_make(d->machine, versions[j].v, &p) == GL_OK),
+                   versions[j].v);
+        }
+    }
+    const char *nodevice[] = { NULL, "", "iPhone99,9", "iPhone 15", "iPhone15,4aaaaaaaaaaaaaaaaaaaaaaaaaaaa" };
+    for (size_t i = 0; i < sizeof nodevice / sizeof *nodevice; i++) {
+        CHECK(gl_shared_check(LEN(nodevice[i]), LEN("17.2")) == GL_SHARED_NO_DEVICE);
+        CHECK(gl_shared_check(LEN(nodevice[i]), LEN("x")) == GL_SHARED_NO_DEVICE);
+    }
+    CHECK(gl_shared_check(LEN("iPhone15,4"), NULL, 0) == GL_SHARED_BAD_FORMAT);
+    /* a NUL inside the text, or a length that does not fit, is never cut into a valid value */
+    CHECK(gl_shared_check(LEN("iPhone15,4"), "17.2\0x", 6) == GL_SHARED_BAD_FORMAT);
+    CHECK(gl_shared_check("iPhone15,4\0x", 12, LEN("17.2")) == GL_SHARED_NO_DEVICE);
+    const char *longest = "17.0000000000000000000000000000"; /* 31 chars, the most accepted */
+    CHECK(strlen(longest) == 31 && gl_shared_check(LEN("iPhone15,4"), LEN(longest)) == GL_SHARED_OK);
+    CHECK(gl_shared_check(LEN("iPhone15,4"), LEN("17.00000000000000000000000000000")) == GL_SHARED_BAD_FORMAT);
+
+    reason_is(GL_SHARED_NO_DEVICE, "", "Choose a device.");
+    reason_is(GL_SHARED_BAD_FORMAT, "iPhone15,4", "Enter the iOS version as numbers, like 17.2.1.");
+    reason_is(GL_SHARED_BAD_RANGE, "iPhone15,4",
+              "That version is not available for iPhone 15. Allowed: iOS 17 to 18.");
+    reason_is(GL_SHARED_BAD_RANGE, "iPhone10,3",
+              "That version is not available for iPhone X. Allowed: iOS 15 to 16.");
+    reason_is(GL_SHARED_BAD_RANGE, NULL, "That profile is not valid.");
+    reason_is(GL_SHARED_FILE_ERROR, NULL, "The Ghostlify settings file could not be read or written.");
+}
+
+static void test_shared_store(void) {
+    static Snap before;
+    const char *p = path_of("ui.plist");
+    char t[GL_SHARED_TEXT_LEN];
+
+    /* missing file: nothing is created by reading, removing or a rejected save */
+    stored_is(p, "None", "no file");
+    draft_is(p, "", "", "no file");
+    CHECK(gl_shared_remove(p) == GL_SHARED_OK && !exists(p));
+    CHECK(ui_save(p, "", "17.2") == GL_SHARED_NO_DEVICE && !exists(p));
+    CHECK(ui_save(p, "iPhone15,4", "16.5") == GL_SHARED_BAD_RANGE && !exists(p));
+
+    CHECK(ui_save(p, "iPhone15,4", "17.2.1") == GL_SHARED_OK);
+    CHECK(stored_mode(p, NULL) && entry_is(p, 0, NULL, NULL, NULL));
+    stored_is(p, "iPhone 15, iOS 17.2.1", "saved, new file");
+    draft_is(p, "iPhone15,4", "17.2.1", "saved, new file");
+    gl_shared_saved_text(p, t, sizeof t);
+    CHECK(!strcmp(t, "iPhone 15, iOS 17.2.1. Mode is Local: this applies only when Mode is Global."));
+    unlink(p);
+
+    /* existing file: mode, entries and unknown keys survive save, replace and remove */
+    static const char xml[] = HEAD "<dict>" V1 ONE_ENTRY MODE_G KEEP "</dict>" TAIL;
+    put_text(p, xml);
+    stored_is(p, "None", "no key");
+    draft_is(p, "", "", "no key");
+    snap(p, &before);
+    ino_t ino = inode_of(p);
+    CHECK(gl_shared_remove(p) == GL_SHARED_OK && same_bytes(p, &before) && inode_of(p) == ino);
+    CHECK(ui_save(p, "iPhone15,4", "17.2.1") == GL_SHARED_OK);
+    CHECK(stored_mode(p, "global") && entry_is(p, 1, "com.a|c1", MACHINE, OS) && extras_kept(p, xml));
+    gl_shared_saved_text(p, t, sizeof t);
+    CHECK(!strcmp(t, "iPhone 15, iOS 17.2.1. A change applies the next time an app opens."));
+
+    /* what Settings saved is what `get --global` prints and what the tweak applies */
+    ctl_get(p, 0, FOUND_SHARED, "", "get after Settings save");
+    apply_is(p, GL_PROVIDER_OK, GL_PROVIDER_OK, &shared_p, "Settings save, chosen");
+    apply_is(p, GL_PROVIDER_NONE, GL_PROVIDER_NONE, NULL, "Settings save, unchosen");
+    apply_is(p, GL_PROVIDER_ERROR, GL_PROVIDER_ERROR, NULL, "Settings save, error");
+
+    CHECK(ui_save(p, "iPhone10,3", "15.0") == GL_SHARED_OK);
+    stored_is(p, "iPhone X, iOS 15.0", "replaced");
+    draft_is(p, "iPhone10,3", "15.0", "replaced");
+    CHECK(stored_mode(p, "global") && entry_is(p, 1, "com.a|c1", MACHINE, OS) && extras_kept(p, xml));
+
+    /* rejected saves leave bytes and inode alone */
+    struct { const char *m, *v; GLSharedResult want; } bad[] = {
+        { "", "17.2", GL_SHARED_NO_DEVICE }, { "iPhone99,9", "17.2", GL_SHARED_NO_DEVICE },
+        { "iPhone15,4", "", GL_SHARED_BAD_FORMAT }, { "iPhone15,4", "17,2", GL_SHARED_BAD_FORMAT },
+        { "iPhone15,4", "17.000000000000000000000000000000002", GL_SHARED_BAD_FORMAT },
+        { "iPhone15,4", "19.0", GL_SHARED_BAD_RANGE }, { "iPhone10,3", "17.0", GL_SHARED_BAD_RANGE },
+    };
+    snap(p, &before);
+    ino = inode_of(p);
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+        CHECKM(ui_save(p, bad[i].m, bad[i].v) == bad[i].want, bad[i].v);
+        CHECKM(same_bytes(p, &before) && inode_of(p) == ino, bad[i].v);
+    }
+
+    CHECK(gl_shared_remove(p) == GL_SHARED_OK);
+    stored_is(p, "None", "removed");
+    CHECK(stored_mode(p, "global") && entry_is(p, 1, "com.a|c1", MACHINE, OS) && extras_kept(p, xml));
+    apply_is(p, GL_PROVIDER_OK, GL_PROVIDER_OK, &own_p, "after Settings remove");
+    CHECK(no_tmp());
+    unlink(p);
+
+    /* a malformed stored value is never shown; save replaces it, remove clears it */
+    const char *malformed[] = {
+        SHARED_KEY "<string>iPhone15,4</string>", SHARED_KEY "<dict/>",
+        SHARED_DICT(S_MACHINE("iPhone99,9") S_OS("17.2")), SHARED_DICT(S_MACHINE("iPhone15,4") S_OS("16.5")),
+        SHARED_DICT(S_MACHINE("iPhone15,4") S_OS("17.000000000000000000000000000000002")),
+    };
+    for (size_t i = 0; i < sizeof malformed / sizeof *malformed; i++) {
+        p = apply_file(malformed[i]);
+        snap(p, &before);
+        stored_is(p, "Invalid", malformed[i]);
+        draft_is(p, "", "", malformed[i]);
+        CHECKM(same_bytes(p, &before), malformed[i]);
+        CHECKM(ui_save(p, "iPhone15,4", "17.2.1") == GL_SHARED_OK, malformed[i]);
+        stored_is(p, "iPhone 15, iOS 17.2.1", malformed[i]);
+        p = apply_file(malformed[i]);
+        CHECKM(gl_shared_remove(p) == GL_SHARED_OK, malformed[i]);
+        stored_is(p, "None", malformed[i]);
+        CHECKM(entry_is(p, 1, "com.a|c1", MACHINE, OS), malformed[i]);
+    }
+    unlink(p);
+}
+
+/* Save and remove fail on p and report a file error; the row shows `row`. */
+static void shared_refuses(const char *p, const char *row, const char *label) {
+    CHECKM(ui_save(p, "iPhone15,4", "17.2.1") == GL_SHARED_FILE_ERROR, label);
+    CHECKM(gl_shared_remove(p) == GL_SHARED_FILE_ERROR, label);
+    stored_is(p, row, label);
+    draft_is(p, "", "", label);
+    CHECKM(no_tmp(), label);
+}
+
+static void test_shared_bad_files(void) {
+    static Snap before;
+    static const char valid[] = ROOT(V1 ONE_ENTRY MODE_G SHARED);
+    static const char *const bytes[] = {
+        "garbage<<", "", ROOT("<key>version</key><integer>2</integer>" ONE_ENTRY SHARED),
+    };
+    const char *p = path_of("uibad.plist");
+    for (size_t i = 0; i < sizeof bytes / sizeof *bytes; i++) {
+        put_text(p, bytes[i]);
+        snap(p, &before);
+        ino_t ino = inode_of(p);
+        shared_refuses(p, "Invalid", "invalid file");
+        CHECK(same_bytes(p, &before) && inode_of(p) == ino);
+    }
+    unlink(p);
+
+    const char *target = path_of("target.plist"), *link = path_of("link.plist");
+    put_text(target, valid);
+    snap(target, &before);
+    CHECK(symlink(target, link) == 0);
+    shared_refuses(link, "Cannot read", "symlink");
+    CHECK(same_bytes(target, &before));
+    unlink(link);
+    unlink(target);
+
+    shared_refuses(NULL, "Cannot read", "NULL path");
+    const char *np = path_of("nodir/s.plist");
+    CHECK(ui_save(np, "iPhone15,4", "17.2.1") == GL_SHARED_FILE_ERROR && !exists(path_of("nodir")));
+
+    if (geteuid() == 0) {
+        puts("NOTE: running as root, chmod 000 shared-profile case SKIPPED");
+    } else {
+        const char *l = path_of("locked.plist");
+        put_text(l, valid);
+        snap(l, &before);
+        ino_t ino = inode_of(l);
+        CHECK(chmod(l, 0) == 0);
+        shared_refuses(l, "Cannot read", "chmod 000");
+        CHECK(chmod(l, 0600) == 0 && same_bytes(l, &before) && inode_of(l) == ino);
+        unlink(l);
+    }
+}
+
 static void test_root(void) {
     snprintf(dir, sizeof dir, "%s/glstore.XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
     if (!mkdtemp(dir)) { puts("mkdtemp failed"); exit(2); }
@@ -868,6 +1110,10 @@ static void test_root(void) {
     test_ctl_invalid_input();
     test_ctl_bad_files();
     test_ctl_routing();
+    test_shared_range();
+    test_shared_reasons();
+    test_shared_store(); /* uses own_p and shared_p */
+    test_shared_bad_files();
     CHECK(gls_live == 0);   /* stand-in: every Create has a matching Release */
     CHECK(gls_misuse == 0); /* no over-release, use after release or immutable mutation */
     CHECK(rmdir(dir) == 0); /* nothing left behind */
