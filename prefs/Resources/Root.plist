@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Mode</string>
+			<key>footerText</key>
+			<string>Local: each container uses its own profile. Global: containers that already have a profile use the shared profile below; if none is saved they keep their own. A change applies the next time an app opens.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>key</key>
+			<string>uiMode</string>
+			<key>default</key>
+			<string>local</string>
+			<key>validValues</key>
+			<array>
+				<string>local</string>
+				<string>global</string>
+			</array>
+			<key>validTitles</key>
+			<array>
+				<string>Local</string>
+				<string>Global</string>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Shared profile</string>
+			<key>footerText</key>
+			<string>Choosing a device or typing a version stores nothing until you tap Save shared profile. It is used only in Global mode, and only by containers that already have their own profile.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSTitleValueCell</string>
+			<key>label</key>
+			<string>Saved</string>
+			<key>id</key>
+			<string>sharedStored</string>
+			<key>key</key>
+			<string>sharedStored</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>label</key>
+			<string>Device</string>
+			<key>id</key>
+			<string>sharedDevice</string>
+			<key>key</key>
+			<string>sharedDevice</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>valuesDataSource</key>
+			<string>deviceValues</string>
+			<key>titlesDataSource</key>
+			<string>deviceTitles</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>label</key>
+			<string>iOS version</string>
+			<key>id</key>
+			<string>sharedVersion</string>
+			<key>key</key>
+			<string>sharedVersion</string>
+			<key>placeholder</key>
+			<string>17.2.1</string>
+			<key>autoCaps</key>
+			<string>none</string>
+			<key>noAutoCorrect</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Save shared profile</string>
+			<key>action</key>
+			<string>saveSharedProfile</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Remove shared profile</string>
+			<key>action</key>
+			<string>removeSharedProfile</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>Ghostlify</string>
+</dict>
+</plist>
